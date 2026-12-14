@@ -164,5 +164,13 @@ async def test_tick_errors_do_not_kill_the_loop(monkeypatch):
     monkeypatch.setattr(source._sim, "step", flaky_step)
     await asyncio.sleep(0.1)
     assert calls["n"] > 2
-    assert not source._task.done()
+    assert source.is_running
     await source.stop()
+
+
+def test_app_source_runs_at_demo_time_scale():
+    from app.market.simulator import DEMO_TIME_SCALE, TRADING_SECONDS_PER_YEAR
+
+    source = SimulatorDataSource(PriceCache())
+    assert DEMO_TIME_SCALE == 10.0
+    assert source._sim._dt == pytest.approx(0.5 * DEMO_TIME_SCALE / TRADING_SECONDS_PER_YEAR)

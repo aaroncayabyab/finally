@@ -1,7 +1,8 @@
 # backend/app/market/cache.py
 """In-memory latest price per ticker. One writer (the data source), many readers."""
+
 import threading
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from .models import PriceUpdate
 
@@ -27,7 +28,7 @@ class PriceCache:
                 price=float(price),
                 previous_price=old.price if old else float(price),
                 reference_price=float(reference_price),
-                timestamp=timestamp or datetime.now(timezone.utc),
+                timestamp=timestamp or datetime.now(UTC),
             )
             self._prices[ticker] = entry
             self._version += 1
@@ -45,6 +46,11 @@ class PriceCache:
         """A snapshot copy, safe to iterate while the source keeps writing."""
         with self._lock:
             return dict(self._prices)
+
+    def snapshot(self) -> tuple[int, dict[str, PriceUpdate]]:
+        """The version and a copy of every entry, read together under the lock."""
+        with self._lock:
+            return self._version, dict(self._prices)
 
     def remove(self, ticker: str) -> None:
         with self._lock:

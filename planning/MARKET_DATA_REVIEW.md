@@ -4,6 +4,25 @@ Reviewed on 2026-12-14 at commit `1d49886` (PR #5, "Add market data backend").
 
 **Scope:** everything under `backend/` (`app/market/*`, `tests/market/*`, `pyproject.toml`), checked against `PLAN.md` §5, §6, §8, §11 and §12, `MARKET_DATA_DESIGN.md` (the design this code implements), and the background documents `MARKET_INTERFACE.md`, `MARKET_SIMULATOR.md` and `MASSIVE_API.md`.
 
+## Resolution (2026-12-14)
+
+All findings were addressed on branch `fix/market-data-review`. Details are in [MARKET_DATA_DESIGN.md](MARKET_DATA_DESIGN.md) §18.
+
+| Finding | Status |
+|---|---|
+| 3.1 `uv.lock` missing | ✅ Committed. `backend/.python-version` was **not** added: with pyenv shims on `PATH` and no pyenv-installed 3.12, it made every `python3` call in `backend/` hang. Python 3.12 (as in Docker) is covered by `requires-python` and verified by test runs |
+| 3.2 No app wiring | ✅ `app/main.py`, `app/services/pricing.py`, and a minimal `app/database/` (full PLAN §7 schema, seed, read helpers), plus route-level SSE tests using an in-process ASGI driver (`tests/asgi.py`) |
+| 3.3 Massive restart | ✅ HTTP client created lazily; restart covered by a contract test for both sources |
+| 3.4 End-of-day call budget | ✅ First Grouped Daily call is spaced after the 403; days already fetched survive a 429 |
+| 3.5 SSE alignment | ✅ Version-driven: one event per cache change, keep-alive comment when idle |
+| 3.6 Timestamps | ✅ Always rendered in UTC |
+| 3.7 `direction` vs displayed price | ✅ Documented on `PriceUpdate.direction`; the frontend must flash on a change in the displayed price |
+| 3.8 Demo realism | ✅ Simulator runs at 10× market time in the app; event size stays 2-5 % as PLAN §6 requires |
+| 3.9 Tidy-ups | ✅ Build system, `is_running`, ruff config and clean lint. `GBMSimulator._last_seen` left as is (negligible) |
+| §4 Test gaps | ✅ All added. **85 tests pass** (was 56), coverage 96 %, 20 of 20 repeat runs green, Python 3.12 and 3.13 |
+
+The market data backend is ready for the next milestone (portfolio, trade and watchlist APIs), which should call `sync_priced_tickers` after each committed watchlist removal, closing sell and reset.
+
 ## Verdict
 
 **Approve, with small follow-ups.** The implementation is clean, small and well tested, and it meets every market data requirement in PLAN §6. No correctness bug affects the simulator path, which is the default. The issues below are in edge cases of the Massive path, in packaging (the lockfile is missing), and in integration pieces that cannot exist until the database milestone.

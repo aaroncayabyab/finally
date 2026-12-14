@@ -10,6 +10,8 @@ This document brings together and supersedes the code in three earlier documents
 
 Requirements come from [PLAN.md](PLAN.md) §6 (market data), §8 (errors and trade rules) and §12 (testing). §17 lists what changed from the earlier documents.
 
+> **Implementation status (2026-12-14):** the code in `backend/` now differs from the code blocks below in the ways listed in §18, following [MARKET_DATA_REVIEW.md](MARKET_DATA_REVIEW.md). Where they differ, the code in `backend/` is authoritative.
+
 ---
 
 ## Contents
@@ -2046,3 +2048,24 @@ For agents who read [MARKET_INTERFACE.md](MARKET_INTERFACE.md), [MARKET_SIMULATO
 | `SimulatorDataSource` | Fixed event probability | `event_probability` exposed | Tests can turn events off |
 | `GBMSimulator.add` | Always `params_for` | Optional explicit `TickerParams` | Tests can use extreme parameters |
 | Tests | Lists of cases | Complete test files (§15) | Copy and run |
+
+---
+
+## 18. Changes after the code review
+
+Made on 2026-12-14 to resolve the findings in [MARKET_DATA_REVIEW.md](MARKET_DATA_REVIEW.md). The code in `backend/` is authoritative; the code blocks above show the original design.
+
+| Area | Design above | Now | Review finding |
+|---|---|---|---|
+| Lockfile and packaging | No `uv.lock`; `pythonpath = ["."]` and a dead hatch section | `uv.lock` committed; hatchling `[build-system]`, so `app` is installed editable; `pytest-cov` and `ruff` dev dependencies with ruff config | 3.1, 3.9 |
+| App wiring | Described in §13 only | `app/main.py` (lifespan, `/api/health`, stream router), `app/services/pricing.py` (`priced_tickers`, `sync_priced_tickers`), `app/database/` (schema of PLAN §7, seed, `init_db`, `get_watchlist_tickers`, `get_position_tickers`) | 3.2 |
+| Database location | | `/app/db/finally.db` when `/app/db` exists (Docker), else `<repo>/db/finally.db`. `db/.gitkeep` is committed and the database files are gitignored | 3.2 |
+| `MassiveDataSource` client | Created in `__init__`, closed by `stop()` | Created lazily by `_http()`, closed and cleared by `stop()`, so the source can be started again | 3.3 |
+| `MarketDataSource` | `_task` defined by each subclass | Base class owns `_task` and exposes `is_running`; the contract allows restart after `stop()` | 3.3, 3.9 |
+| End-of-day walk | 403 switch returned delay `0`; a 429 discarded the walk | 403 switch returns `eod_call_gap`; days with published closes are kept in `_fetched_days` until the walk completes | 3.4 |
+| SSE | Own 0.5 s timer, full state every 0.5 s | Polls `cache.snapshot()` every 50 ms and sends one event per cache change (each simulator tick, each Massive poll, each removal); `: keep-alive` comment after 15 s without change. `format_prices_event` takes the price mapping, not the cache | 3.5 |
+| `PriceCache` | | `snapshot()` returns `(version, prices)` read together under the lock | 3.5 |
+| Timestamps | Assumed UTC-aware | `format_timestamp` converts aware datetimes to UTC and treats naive ones as UTC | 3.6 |
+| `PriceUpdate.direction` | | Docstring tells clients to flash on a change in the displayed price | 3.7 |
+| Simulator speed | `time_scale = 1.0` | `SimulatorDataSource` defaults to `DEMO_TIME_SCALE = 10`; `GBMSimulator` keeps real time. AAPL now moves about 4-5 cents a tick and ~0.6 % in 5 minutes | 3.8 |
+| Style | `timezone.utc` | `datetime.UTC`; whole backend formatted with `ruff format` | 3.9 |

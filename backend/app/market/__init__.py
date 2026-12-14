@@ -1,5 +1,6 @@
 # backend/app/market/__init__.py
 """Market data: one interface, two sources (simulator, Massive), one shared price cache."""
+
 from .cache import PriceCache
 from .factory import create_market_data_source
 from .interface import MarketDataSource

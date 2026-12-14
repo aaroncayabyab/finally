@@ -1,5 +1,6 @@
 # backend/app/market/factory.py
 """Choose the market data source from the environment (PLAN.md §5)."""
+
 import logging
 import os
 

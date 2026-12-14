@@ -1,5 +1,6 @@
 # backend/app/market/seeds.py
 """Seed prices and GBM parameters. Unknown tickers get parameters derived from their symbol."""
+
 import hashlib
 from dataclasses import dataclass
 

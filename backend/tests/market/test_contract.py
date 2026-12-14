@@ -58,6 +58,20 @@ async def test_get_tickers_returns_a_copy(source):
 
 async def test_stop_is_idempotent_and_leaves_no_task(source):
     await source.start({"AAPL"})
+    assert source.is_running
     await source.stop()
     await source.stop()
-    assert source._task is None
+    assert not source.is_running
+
+
+async def test_can_restart_after_stop(source, caplog):
+    await source.start({"AAPL"})
+    await asyncio.sleep(0.02)
+    await source.stop()
+    source.cache.clear()
+
+    await source.start({"AAPL"})
+    await asyncio.sleep(0.05)
+    assert source.is_running
+    assert source.cache.get_price("AAPL") is not None
+    assert not [r for r in caplog.records if r.levelname in ("ERROR", "WARNING")]
