@@ -2,7 +2,7 @@
 
 How FinAlly simulates live stock prices when no `MASSIVE_API_KEY` is set. The simulator is the default data source: it needs no network or API key, ticks every 500 ms and looks like a live market.
 
-It implements the `MarketDataSource` interface from [MARKET_INTERFACE.md](MARKET_INTERFACE.md) and writes to the shared `PriceCache`. Requirements come from [PLAN.md](PLAN.md) §6.
+It implements the `MarketDataSource` interface from [MARKET_INTERFACE.md](MARKET_INTERFACE.md) and writes to the shared `PriceCache`. Requirements come from [PLAN.md](../PLAN.md) §6.
 
 ---
 

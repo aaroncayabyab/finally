@@ -4,7 +4,7 @@ The unified Python API that FinAlly's backend uses for stock prices. One abstrac
 
 Related documents:
 
-- [PLAN.md](PLAN.md) §6: requirements this design implements
+- [PLAN.md](../PLAN.md) §6: requirements this design implements
 - [MASSIVE_API.md](MASSIVE_API.md): the Massive endpoints used here
 - [MARKET_SIMULATOR.md](MARKET_SIMULATOR.md): how the simulator generates prices
 
