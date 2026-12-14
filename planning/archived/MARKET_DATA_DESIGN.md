@@ -8,7 +8,7 @@ This document brings together and supersedes the code in three earlier documents
 - [MARKET_SIMULATOR.md](MARKET_SIMULATOR.md): the maths of the simulator (GBM, time scale, factor model)
 - [MASSIVE_API.md](MASSIVE_API.md): Massive endpoints, plans, limits and response fields
 
-Requirements come from [PLAN.md](PLAN.md) §6 (market data), §8 (errors and trade rules) and §12 (testing). §17 lists what changed from the earlier documents.
+Requirements come from [PLAN.md](../PLAN.md) §6 (market data), §8 (errors and trade rules) and §12 (testing). §17 lists what changed from the earlier documents.
 
 > **Implementation status (2026-12-14):** the code in `backend/` now differs from the code blocks below in the ways listed in §18, following [MARKET_DATA_REVIEW.md](MARKET_DATA_REVIEW.md). Where they differ, the code in `backend/` is authoritative.
 
