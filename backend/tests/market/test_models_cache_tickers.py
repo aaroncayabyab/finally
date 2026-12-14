@@ -1,11 +1,12 @@
 # backend/tests/market/test_models_cache_tickers.py
-from datetime import datetime, timezone
+from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 
 from app.market import InvalidTickerError, PriceCache, normalize_ticker
+from app.market.models import format_timestamp
 
-TS = datetime(2026, 12, 11, 15, 30, 0, 500000, tzinfo=timezone.utc)
+TS = datetime(2026, 12, 11, 15, 30, 0, 500000, tzinfo=UTC)
 
 
 def test_first_update_is_flat_and_previous_tracks_old_price():
@@ -67,3 +68,20 @@ def test_normalize_valid(raw, expected):
 def test_normalize_invalid(raw):
     with pytest.raises(InvalidTickerError):
         normalize_ticker(raw)
+
+
+def test_timestamps_are_always_written_as_utc():
+    naive = datetime(2026, 12, 11, 15, 30, 0, 500000)
+    new_york = datetime(2026, 12, 11, 10, 30, 0, 500000, tzinfo=timezone(timedelta(hours=-5)))
+    assert format_timestamp(naive) == "2026-12-11T15:30:00.500Z"
+    assert format_timestamp(new_york) == "2026-12-11T15:30:00.500Z"
+
+
+def test_snapshot_reads_version_and_prices_together():
+    cache = PriceCache()
+    cache.update("AAPL", 1.0, 1.0)
+    version, prices = cache.snapshot()
+    assert version == cache.version
+    assert set(prices) == {"AAPL"}
+    cache.update("MSFT", 2.0, 2.0)
+    assert set(prices) == {"AAPL"}  # a copy

@@ -1,11 +1,12 @@
 # backend/app/market/simulator.py
 """Default market data source: correlated GBM prices with random events."""
+
 import asyncio
 import logging
 import math
 import random
 from collections.abc import Iterable
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from .cache import PriceCache
 from .interface import MarketDataSource
@@ -15,6 +16,11 @@ log = logging.getLogger(__name__)
 
 TRADING_SECONDS_PER_YEAR = 252 * 6.5 * 3600
 MIN_PRICE = 0.01
+# The app runs market time 10x faster than real time, so the 5-minute sparkline
+# window shows about as much movement as 50 real minutes (AAPL: ~0.6% rather
+# than ~0.2%). Without it, a 2-5% event is 10-30x the normal range and turns
+# every sparkline into a step. GBMSimulator itself defaults to real time.
+DEMO_TIME_SCALE = 10.0
 
 
 class GBMSimulator:
@@ -105,7 +111,7 @@ class SimulatorDataSource(MarketDataSource):
         self,
         cache: PriceCache,
         update_interval: float = 0.5,
-        time_scale: float = 1.0,
+        time_scale: float = DEMO_TIME_SCALE,
         event_probability: float = 0.0005,
         seed: int | None = None,
     ) -> None:
@@ -118,7 +124,6 @@ class SimulatorDataSource(MarketDataSource):
             event_probability=event_probability,
             seed=seed,
         )
-        self._task: asyncio.Task | None = None
 
     async def start(self, tickers: Iterable[str]) -> None:
         for ticker in tickers:
@@ -150,7 +155,7 @@ class SimulatorDataSource(MarketDataSource):
         while True:
             await asyncio.sleep(self._interval)
             try:
-                now = datetime.now(timezone.utc)
+                now = datetime.now(UTC)
                 for ticker, price in self._sim.step().items():
                     self._write(ticker, price, now)
             except Exception:  # never let the task die

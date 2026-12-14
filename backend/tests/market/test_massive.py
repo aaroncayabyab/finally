@@ -1,11 +1,13 @@
 # backend/tests/market/test_massive.py
+import asyncio
 from datetime import date
 
 import httpx
 import pytest
 
-from app.market import PriceCache
+from app.market import PriceCache, massive_source
 from app.market.massive_source import (
+    MAX_LOOKBACK_DAYS,
     MassiveDataSource,
     parse_grouped_daily,
     parse_snapshot,
@@ -33,7 +35,11 @@ def test_parse_snapshot_reference_and_timestamp():
     payload = {
         "status": "OK",
         "tickers": [
-            {"ticker": "AAPL", "lastTrade": {"p": 192.5, "t": 1765900799123456789}, "prevDay": {"c": 191.25}},
+            {
+                "ticker": "AAPL",
+                "lastTrade": {"p": 192.5, "t": 1765900799123456789},
+                "prevDay": {"c": 191.25},
+            },
             {"ticker": "DEAD", "day": {"c": 0}},  # no usable price: skipped
         ],
     }
@@ -69,11 +75,11 @@ def snapshot_handler(prices: dict[str, float], calls: list | None = None):
 
 async def make_source(handler, tickers=(), **kwargs) -> MassiveDataSource:
     """A source whose polls the test drives by calling _poll_once(); the loop is never started."""
+    kwargs.setdefault("eod_call_gap", 0)
     source = MassiveDataSource(
         PriceCache(),
         api_key="test-key",
         transport=httpx.MockTransport(handler),
-        eod_call_gap=0,
         **kwargs,
     )
     for ticker in tickers:
@@ -183,7 +189,9 @@ def eod_handler(calls: list):
 async def test_403_switches_to_eod_and_walks_back_over_weekend():
     calls: list[str] = []
     today = {"d": date(2026, 12, 13)}  # Sunday
-    source = await make_source(eod_handler(calls), tickers=["AAPL", "NOPE"], today=lambda: today["d"])
+    source = await make_source(
+        eod_handler(calls), tickers=["AAPL", "NOPE"], today=lambda: today["d"]
+    )
 
     assert await source._poll_once() == 0.0  # 403 on snapshot
     assert source.mode == "eod"
@@ -230,4 +238,140 @@ async def test_eod_with_no_data_at_all_writes_nothing():
     await source._poll_once()
     assert await source._poll_once() == 3600.0
     assert source.cache.get("AAPL") is None
+    await source.stop()
+
+
+def grouped_handler(days: dict[str, dict[str, float] | int], calls: list[str]):
+    """Snapshot -> 403. Grouped Daily -> closes for `days`, an HTTP status if the value
+    is an int, and no results for any other day."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.startswith("/v2/snapshot"):
+            return httpx.Response(403)
+        day = request.url.path.rsplit("/", 1)[1]
+        calls.append(day)
+        value = days.get(day, {})
+        if isinstance(value, int):
+            return httpx.Response(value)
+        results = [{"T": t, "c": c} for t, c in value.items()]
+        return httpx.Response(200, json={"status": "OK", "results": results})
+
+    return handler
+
+
+async def test_eod_403_waits_max_backoff():
+    calls: list[str] = []
+    source = await make_source(
+        grouped_handler({"2026-12-11": 403}, calls),
+        tickers=["AAPL"],
+        today=lambda: date(2026, 12, 11),
+        max_backoff=300,
+    )
+    await source._poll_once()  # snapshot 403: switch
+    assert await source._poll_once() == 300
+    assert source.mode == "eod"
+    await source.stop()
+
+
+async def test_eod_429_backs_off_from_error_retry():
+    calls: list[str] = []
+    source = await make_source(
+        grouped_handler({"2026-12-11": 429}, calls),
+        tickers=["AAPL"],
+        today=lambda: date(2026, 12, 11),
+        error_retry=60,
+        max_backoff=1000,
+    )
+    await source._poll_once()
+    assert [await source._poll_once() for _ in range(3)] == [120, 240, 480]
+    await source.stop()
+
+
+async def test_weekday_holiday_costs_one_call_and_the_walk_continues():
+    calls: list[str] = []
+    days = {"2026-12-24": {"AAPL": 2.0}, "2026-12-23": {"AAPL": 1.0}}  # 25th: holiday
+    source = await make_source(
+        grouped_handler(days, calls), tickers=["AAPL"], today=lambda: date(2026, 12, 25)
+    )
+    await source._poll_once()
+    await source._poll_once()
+    assert calls == ["2026-12-25", "2026-12-24", "2026-12-23"]
+    entry = source.cache.get("AAPL")
+    assert (entry.price, entry.reference_price) == (2.0, 1.0)
+    await source.stop()
+
+
+async def test_walk_gives_up_after_max_lookback_days():
+    calls: list[str] = []
+    source = await make_source(
+        grouped_handler({}, calls), tickers=["AAPL"], today=lambda: date(2026, 12, 14)
+    )
+    await source._poll_once()
+    assert await source._poll_once() == 3600.0  # gives up quietly, tries again next hour
+    assert MAX_LOOKBACK_DAYS == 10
+    # Monday 14th back to Saturday 5th: weekdays only
+    assert calls == ["2026-12-14", "2026-12-11", "2026-12-10", "2026-12-09", "2026-12-08",
+                     "2026-12-07"]  # fmt: skip
+    assert source.cache.get("AAPL") is None
+    await source.stop()
+
+
+async def test_eod_calls_are_spaced_including_the_first(monkeypatch):
+    sleeps: list[float] = []
+
+    async def fake_sleep(seconds):
+        sleeps.append(seconds)
+
+    monkeypatch.setattr(massive_source.asyncio, "sleep", fake_sleep)
+    calls: list[str] = []
+    days = {"2026-12-11": {"AAPL": 2.0}, "2026-12-10": {"AAPL": 1.0}}
+    source = await make_source(
+        grouped_handler(days, calls),
+        tickers=["AAPL"],
+        today=lambda: date(2026, 12, 14),
+        eod_call_gap=12,
+    )
+    assert await source._poll_once() == 12  # the 403 itself is spaced from the first call
+    await source._poll_once()
+    assert calls == ["2026-12-14", "2026-12-11", "2026-12-10"]
+    assert sleeps == [12, 12]  # between the three Grouped Daily calls
+    await source.stop()
+
+
+async def test_429_mid_walk_keeps_the_days_already_fetched():
+    calls: list[str] = []
+    days: dict = {"2026-12-11": {"AAPL": 2.0}, "2026-12-10": 429}
+    source = await make_source(
+        grouped_handler(days, calls), tickers=["AAPL"], today=lambda: date(2026, 12, 11)
+    )
+    await source._poll_once()
+    assert await source._poll_once() == 120  # 429 on the second day
+    assert source.cache.get("AAPL") is None
+
+    days["2026-12-10"] = {"AAPL": 1.0}
+    calls.clear()
+    await source._poll_once()
+    assert calls == ["2026-12-10"]  # Friday is not fetched again
+    entry = source.cache.get("AAPL")
+    assert (entry.price, entry.reference_price) == (2.0, 1.0)
+    await source.stop()
+
+
+async def test_ticker_removed_while_request_in_flight_is_not_written():
+    in_flight = asyncio.Event()
+    release = asyncio.Event()
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        in_flight.set()
+        await release.wait()
+        return snapshot_handler({"AAPL": 1.0, "MSFT": 2.0})(request)
+
+    source = await make_source(handler, tickers=["AAPL", "MSFT"])
+    poll = asyncio.create_task(source._poll_once())
+    await in_flight.wait()
+    await source.remove_ticker("MSFT")
+    release.set()
+    await poll
+    assert source.cache.get_price("AAPL") == 1.0
+    assert source.cache.get("MSFT") is None
     await source.stop()

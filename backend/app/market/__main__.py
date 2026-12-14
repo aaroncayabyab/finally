@@ -1,5 +1,6 @@
 # backend/app/market/__main__.py
 """Watch the active market data source: `uv run python -m app.market [seconds]`."""
+
 import asyncio
 import logging
 import sys

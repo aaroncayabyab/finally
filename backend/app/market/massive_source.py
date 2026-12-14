@@ -1,10 +1,11 @@
 # backend/app/market/massive_source.py
 """Massive (formerly Polygon.io) REST poller. Used when MASSIVE_API_KEY is set."""
+
 import asyncio
 import logging
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Literal
 
 import httpx
@@ -31,14 +32,14 @@ class _EodData:
 
     @property
     def timestamp(self) -> datetime:
-        return datetime.combine(self.day, EOD_CLOSE_UTC, tzinfo=timezone.utc)
+        return datetime.combine(self.day, EOD_CLOSE_UTC, tzinfo=UTC)
 
 
 def _ns_to_datetime(ns: int | None) -> datetime:
     """Massive snapshot times are Unix nanoseconds; 0 or missing means 'now'."""
     if not ns:
-        return datetime.now(timezone.utc)
-    return datetime.fromtimestamp(ns / 1e9, tz=timezone.utc)
+        return datetime.now(UTC)
+    return datetime.fromtimestamp(ns / 1e9, tz=UTC)
 
 
 def pick_price(item: dict) -> float | None:
@@ -55,7 +56,7 @@ def pick_price(item: dict) -> float | None:
 
 
 def parse_snapshot(payload: dict) -> list[tuple[str, float, float, datetime]]:
-    """(ticker, price, reference_price, timestamp) for each priceable item of a snapshot response."""
+    """(ticker, price, reference_price, timestamp) for each priceable snapshot item."""
     rows = []
     for item in payload.get("tickers") or []:
         ticker = item.get("ticker")
@@ -99,17 +100,27 @@ class MassiveDataSource(MarketDataSource):
         self._eod_call_gap = eod_call_gap
         self._error_retry = error_retry
         self._max_backoff = max_backoff
-        self._today = today or (lambda: datetime.now(timezone.utc).date())
+        self._today = today or (lambda: datetime.now(UTC).date())
         self._mode: Mode = "snapshot"
         self._eod: _EodData | None = None
         self._backoff = 0.0
-        self._task: asyncio.Task | None = None
-        self._client = httpx.AsyncClient(
-            base_url=BASE_URL,
-            headers={"Authorization": f"Bearer {api_key}"},  # header keeps the key out of URLs
-            timeout=10.0,
-            transport=transport,
-        )
+        # Trading days already fetched during an end-of-day walk, kept until the walk
+        # completes so a 429 part-way through does not waste the calls already made
+        self._fetched_days: dict[date, dict[str, float]] = {}
+        self._api_key = api_key
+        self._transport = transport
+        self._client: httpx.AsyncClient | None = None  # created on first use, closed by stop()
+
+    def _http(self) -> httpx.AsyncClient:
+        """The HTTP client, created on first use so the source can be restarted after stop()."""
+        if self._client is None:
+            self._client = httpx.AsyncClient(
+                base_url=BASE_URL,
+                headers={"Authorization": f"Bearer {self._api_key}"},  # keeps the key out of URLs
+                timeout=10.0,
+                transport=self._transport,
+            )
+        return self._client
 
     @property
     def mode(self) -> Mode:
@@ -130,7 +141,9 @@ class MassiveDataSource(MarketDataSource):
             except asyncio.CancelledError:
                 pass
             self._task = None
-        await self._client.aclose()
+        if self._client is not None:
+            await self._client.aclose()
+            self._client = None
 
     async def add_ticker(self, ticker: str) -> None:
         if ticker in self._tickers:
@@ -180,9 +193,13 @@ class MassiveDataSource(MarketDataSource):
         if status == 403 and self._mode == "snapshot":
             log.warning("Massive plan has no snapshot access; switching to end-of-day prices")
             self._mode = "eod"
-            return 0.0
+            # Space the first Grouped Daily call like the rest: the 403 itself may
+            # count toward the free plan's 5 calls/min
+            return self._eod_call_gap
         if status in (401, 403):
-            log.error("Massive rejected the request (HTTP %s): check MASSIVE_API_KEY and plan", status)
+            log.error(
+                "Massive rejected the request (HTTP %s): check MASSIVE_API_KEY and plan", status
+            )
             return self._max_backoff
         if status == 429:
             self._backoff = min(
@@ -199,7 +216,7 @@ class MassiveDataSource(MarketDataSource):
     async def _poll_snapshot(self) -> None:
         if not self._tickers:
             return
-        resp = await self._client.get(
+        resp = await self._http().get(
             SNAPSHOT_PATH, params={"tickers": ",".join(sorted(self._tickers))}
         )
         resp.raise_for_status()
@@ -217,22 +234,32 @@ class MassiveDataSource(MarketDataSource):
         for _ in range(MAX_LOOKBACK_DAYS):
             if self._eod is not None and day == self._eod.day:
                 if not found:
+                    self._fetched_days.clear()
                     return  # no newer trading day yet: nothing changed
                 found.append((day, self._eod.closes))
                 break
-            if day.weekday() < 5:  # Saturday and Sunday never have data: no call
+            if day in self._fetched_days:  # fetched by an earlier, interrupted walk
+                found.append((day, self._fetched_days[day]))
+                if len(found) == 2:
+                    break
+            elif day.weekday() < 5:  # Saturday and Sunday never have data: no call
                 if calls:
-                    await asyncio.sleep(self._eod_call_gap)  # stay under 5 calls/min on the free plan
+                    # stay under 5 calls/min on the free plan
+                    await asyncio.sleep(self._eod_call_gap)
                 calls += 1
                 closes = await self._grouped_daily(day)
                 if closes:
+                    self._fetched_days[day] = closes  # a published close never changes
                     found.append((day, closes))
                     if len(found) == 2:
                         break
             day -= timedelta(days=1)
 
+        self._fetched_days.clear()
         if not found:
-            log.warning("Massive returned no end-of-day data for the last %d days", MAX_LOOKBACK_DAYS)
+            log.warning(
+                "Massive returned no end-of-day data for the last %d days", MAX_LOOKBACK_DAYS
+            )
             return
         latest_day, latest = found[0]
         previous = found[1][1] if len(found) > 1 else latest
@@ -242,7 +269,7 @@ class MassiveDataSource(MarketDataSource):
             self._write_eod(ticker)
 
     async def _grouped_daily(self, day: date) -> dict[str, float]:
-        resp = await self._client.get(
+        resp = await self._http().get(
             GROUPED_PATH.format(day=day.isoformat()), params={"adjusted": "true"}
         )
         resp.raise_for_status()

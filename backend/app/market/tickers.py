@@ -1,5 +1,6 @@
 # backend/app/market/tickers.py
 """Ticker validation shared by every entry point."""
+
 import re
 
 _TICKER_RE = re.compile(r"[A-Z]{1,5}(\.[A-Z]{1,2})?")

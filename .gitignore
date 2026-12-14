@@ -213,3 +213,7 @@ db/finally.db*
 node_modules/
 .next/
 /frontend/out/
+
+# FinAlly runtime data (PLAN.md §4): keep the folder, ignore the database
+db/*
+!db/.gitkeep
