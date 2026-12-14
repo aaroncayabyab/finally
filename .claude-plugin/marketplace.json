@@ -1,0 +1,16 @@
+{
+    "name": "ac-tools",
+    "description": "A collection of tools for AC",
+    "version": "1.0.0",
+    "owner": {
+        "name": "AC"
+    },
+    "plugins": [
+        {
+            "name": "independent-reviewer",
+            "description": "This plugin allows you to review and provide feedback on AI-generated content. It can analyze changes since the last commit and write results to planning/REVIEW.md.",
+            "version": "1.0.0",
+            "source": "./independent-reviewer"
+        }
+    ]
+}

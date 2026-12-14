@@ -1,1 +1,8 @@
-{}
+{
+  "permissions": {
+    "allow": [
+      "Bash(codex exec:*)"
+    ]
+  },
+  "enabledPlugins": {}
+}
