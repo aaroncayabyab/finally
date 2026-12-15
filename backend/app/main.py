@@ -6,10 +6,12 @@ Run with a single worker: the price cache and the data source live in this proce
 
 import asyncio
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, Request
 
-from app.api import api_router
+from app.api import api_not_found, api_router
+from app.api.errors import install_error_handlers
 from app.database import init_db
 from app.market import MarketDataSource, PriceCache, create_market_data_source
 from app.market.stream import router as stream_router
@@ -32,14 +34,17 @@ async def lifespan(app: FastAPI):
         await source.stop()
 
 
-app = FastAPI(title="FinAlly", lifespan=lifespan)
-app.include_router(stream_router)
-app.include_router(api_router)
+def create_app(static_dir: Path | None = None) -> FastAPI:
+    """Build the app: error handlers, then the API routes, then the /api JSON 404 last."""
+    app = FastAPI(title="FinAlly", lifespan=lifespan)
+    install_error_handlers(app)
+    app.include_router(stream_router)
+    app.include_router(api_router)
+    app.include_router(api_not_found)  # after every API route, so real routes win
+    return app
 
 
-@app.get("/api/health")
-async def health() -> dict[str, str]:
-    return {"status": "ok"}
+app = create_app()
 
 
 # Dependencies for route handlers
