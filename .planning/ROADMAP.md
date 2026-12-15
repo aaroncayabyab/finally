@@ -64,16 +64,16 @@ Plans:
   3. A user can buy and sell from the trade bar (green Buy, red Sell, client validation, locked while in flight, inline server errors). The positions table, the heatmap (sized by weight, colored by P&L, stable layout) and the header total then update. All live values are computed in the browser from the stream
   4. The P&L chart plots total value on a true time scale and ends at the live header total. A user can add and remove watchlist tickers from the panel, with inline errors, and can reset after confirming in a dialog, after which every panel shows the fresh state
   5. Every panel has deliberate loading, empty and error states. Numbers use tabular figures, explicit signs and "—" for missing prices. The theme uses PLAN.md's colors in the approved modern-fintech style, motion respects `prefers-reduced-motion`, and the layout is desktop-first and still usable on a tablet
-**Plans:** 1/10 plans executed
+**Plans:** 4/10 plans executed
 
 Plans:
 **Wave 1**
 - [x] 02-01-PLAN.md — Tracer: Next.js 16 static export served by FastAPI with live watchlist prices through the account store, market store and reference-counted EventSource; store and backoff tests
 
 **Wave 2** *(blocked on Wave 1 completion)*
-- [ ] 02-02-PLAN.md — Design system: theme and motion tokens with reduced-motion overrides, shared formatters, primitives, toasts, status pill, dialog
-- [ ] 02-03-PLAN.md — Account logic: browser valuation matching the backend, mutation actions with refetch, last-request-wins server state, validation, selection store
-- [ ] 02-04-PLAN.md — Security headers on every backend response (anti-framing, nosniff, SSE-safe) and the documented dev loop
+- [x] 02-02-PLAN.md — Design system: theme and motion tokens with reduced-motion overrides, shared formatters, primitives, toasts, status pill, dialog
+- [x] 02-03-PLAN.md — Account logic: browser valuation matching the backend, mutation actions with refetch, last-request-wins server state, validation, selection store
+- [x] 02-04-PLAN.md — Security headers on every backend response (anti-framing, nosniff, SSE-safe) and the documented dev loop
 
 **Wave 3** *(blocked on Wave 2 completion)*
 - [ ] 02-05-PLAN.md — Workstation shell: responsive grid, every panel frame with skeletons, default selection, toast mount, chat slot, shared chart cadence constants and throttle hook
@@ -139,6 +139,6 @@ Phases execute in numeric order: 1 → 2 → 3 → 4
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Backend Trading API | 8/8 | Complete    | 2026-12-15 |
-| 2. Trading Workstation UI | 1/10 | In Progress | - |
+| 2. Trading Workstation UI | 4/10 | In Progress | - |
 | 3. AI Trading Copilot | 0/TBD | Not started | - |
 | 4. Packaging & E2E Verification | 0/TBD | Not started | - |
