@@ -602,14 +602,19 @@ All hex values are copied from the 02-UI-SPEC Color table. `@keyframes` placed o
 | A6 | `color-mix(in oklab, …)` in an SVG `style.fill` renders in all target browsers | Don't Hand-Roll | Low. Widely supported in evergreen browsers; fallback is a pure OKLab lerp |
 | A7 | Native `<dialog>` restores focus to the trigger on close | Don't Hand-Roll | Low. Add an explicit `trigger.focus()` on close to be safe |
 
-## Open Questions
+## Open Questions (RESOLVED)
 
-1. **P&L chart with fewer than 2 points (0 stored snapshots + live tail)**
+All three were resolved during planning; the plan that carries each resolution is named.
+
+1. **P&L chart with fewer than 2 points (0 stored snapshots + live tail)** — RESOLVED
    - What we know: a fresh DB returns `{"snapshots":[]}` for the first ~60 s (verified). UI-SPEC covers "≤ 1 stored snapshot" with "the chart still renders the flat line".
    - What's unclear: how to draw a line from a single point.
    - Recommendation: when the series has fewer than 2 points, add a synthetic leading point at page-load time with the same value. That draws the flat line UI-SPEC describes, with the caption "History builds every minute." Mark the chart `data-points` so E2E can assert on the real count.
-2. **Treemap relayout cadence**: start at 5 s plus every positions refetch. Finalize from the profiler spike.
-3. **Ring-buffer gaps after reconnect**: after a backend restart, prices restart from their seeds and sparklines show a cliff. Optional: on a new epoch, push a gap (`NaN`) when the last point is more than 5 s old, and render with `connectNulls={false}`. Not required by any requirement. Planner's call.
+   - Resolution: adopted in plan 02-08 (Task 2). With no stored snapshots, `buildPnlSeries` prepends `{ t: firstTickAt, v: liveTotal }` before the live tail, the caption "History builds every minute." shows while 1 or fewer snapshots are stored, and the panel's `data-points` counts only non-null points.
+2. **Treemap relayout cadence** — RESOLVED: start at 5 s plus every positions refetch. Finalize from the profiler spike.
+   - Resolution: `TREEMAP_RELAYOUT_MS = 5000` lives in `lib/chartTiming.ts` (plan 02-05); plan 02-09's `startHeatLayout` re-lays out only on a portfolio refetch or that interval, never on a price tick; plan 02-10's profiler spike sets the final value (10 s if relayout commits exceed 16 ms) and records the measured medians beside it.
+3. **Ring-buffer gaps after reconnect** — RESOLVED: after a backend restart, prices restart from their seeds and sparklines show a cliff. Optional: on a new epoch, push a gap (`NaN`) when the last point is more than 5 s old, and render with `connectNulls={false}`. Not required by any requirement. Planner's call.
+   - Resolution: not drawn (plan 02-01 decisions block). Simulator prices restart from their seeds after a backend restart, PLAN.md §6 says the jump is expected, and no requirement asks for a gap marker. The P&L chart's history gaps (`GAP_MS`, plan 02-08) are a separate rule and are drawn.
 
 ## Environment Availability
 
