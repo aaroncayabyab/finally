@@ -21,7 +21,9 @@ export type MarketState = {
   epoch: number;
   /** Number of store updates applied from SSE events. */
   tick: number;
-  /** Epoch ms of the newest timestamp in the first event received, then fixed. */
+  /** The stream has delivered at least one event, even an empty one (review WR-03). Never reset. */
+  received: boolean;
+  /** Epoch ms of the newest timestamp in the first event that held a valid row, then fixed. */
   firstTickAt: number | null;
   /** Epoch ms of the newest timestamp in the latest event. */
   lastTickAt: number | null;
@@ -33,6 +35,7 @@ const initialState: MarketState = {
   status: "connecting",
   epoch: 0,
   tick: 0,
+  received: false,
   firstTickAt: null,
   lastTickAt: null,
 };
@@ -76,8 +79,9 @@ function parseRow(raw: unknown): { row: PriceRow; t: number } | null {
  * Apply one SSE event (the full current state) in a single store update.
  * Invalid rows are dropped. A row whose timestamp and price are unchanged keeps its previous
  * object; a point is appended to a ticker's series only when its timestamp changed. With
- * `baseline` the epoch increments in the same update. Nothing is written when the event
- * changes nothing and is not a baseline.
+ * `baseline` the epoch increments in the same update. The first event ever always writes, even
+ * an empty one, so `received` records that the stream delivered something. After that, nothing
+ * is written when the event changes nothing and is not a baseline.
  */
 export function applyEvent(rows: unknown[], opts: { baseline?: boolean } = {}): void {
   const baseline = opts.baseline === true;
@@ -116,13 +120,14 @@ export function applyEvent(rows: unknown[], opts: { baseline?: boolean } = {}): 
     }
   }
 
-  if (!changed && !baseline) return;
+  if (!changed && !baseline && state.received) return;
 
   marketStore.setState({
     prices: changed ? prices : prevPrices,
     series,
     tick: state.tick + 1,
     epoch: baseline ? state.epoch + 1 : state.epoch,
+    received: true,
     firstTickAt: state.firstTickAt ?? newest,
     lastTickAt: newest ?? state.lastTickAt,
   });
@@ -146,4 +151,9 @@ export function useConnStatus(): ConnStatus {
 
 export function useEpoch(): number {
   return useStore(marketStore, (s) => s.epoch);
+}
+
+/** True once the stream has delivered any event, including an empty `{"prices": []}`. */
+export function useStreamReceived(): boolean {
+  return useStore(marketStore, (s) => s.received);
 }

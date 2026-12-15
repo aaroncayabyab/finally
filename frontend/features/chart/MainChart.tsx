@@ -270,7 +270,10 @@ export function MainChart() {
             >
               {selected}
             </span>
+            {/* Keyed by ticker: a switch remounts the cell with no previous price, so it is
+                never shown as a tick (review WR-02, MKT-02). */}
             <FlashPrice
+              key={selected}
               price={price}
               testId="main-chart-price"
               className="text-xl leading-7 font-semibold text-ink"

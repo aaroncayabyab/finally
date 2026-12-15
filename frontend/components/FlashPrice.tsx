@@ -2,16 +2,16 @@
 // A live price cell that flashes green or red when its displayed price changes (MKT-02,
 // 02-UI-SPEC "Motion: Flash mechanics", RESEARCH Pattern 3). It never flashes on first paint,
 // on the baseline event after a (re)connect (the epoch changes with it), on a raw change that
-// rounds to the same string, or while the stream is not connected.
+// rounds to the same string, or while the stream is not connected. The skeleton lasts until the
+// stream delivers an event, even an empty one (review WR-03).
 "use client";
 
 import { useLayoutEffect, useRef } from "react";
-import { useStore } from "zustand";
 
 import { Skeleton } from "@/components/Skeleton";
 import { cn } from "@/lib/cn";
 import { formatPrice } from "@/lib/format";
-import { marketStore, useConnStatus, useEpoch } from "@/lib/market/marketStore";
+import { useConnStatus, useEpoch, useStreamReceived } from "@/lib/market/marketStore";
 
 const FLASH_UP = "flash-up";
 const FLASH_DOWN = "flash-down";
@@ -26,7 +26,7 @@ export type FlashPriceProps = {
 type Seen = { text: string | null; value: number | null; epoch: number };
 
 export function FlashPrice({ price, testId, className }: FlashPriceProps) {
-  const streaming = useStore(marketStore, (s) => s.firstTickAt !== null);
+  const streaming = useStreamReceived();
   const epoch = useEpoch();
   const status = useConnStatus();
   const text = formatPrice(price);
