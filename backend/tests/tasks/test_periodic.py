@@ -2,15 +2,12 @@
 """run_periodic: calls on an interval, survives errors, stops on cancellation."""
 
 import asyncio
-import importlib
 import logging
 
 import pytest
 
-
-def periodic():
-    """The module under test, resolved inside each test body."""
-    return importlib.import_module("app.tasks.periodic")
+import app.tasks
+from app.tasks.periodic import run_periodic
 
 
 class Counter:
@@ -42,7 +39,7 @@ async def stop(task: asyncio.Task) -> None:
 
 async def test_run_immediately_calls_once_before_the_first_interval():
     counter = Counter()
-    task = asyncio.create_task(periodic().run_periodic(counter, 10, run_immediately=True))
+    task = asyncio.create_task(run_periodic(counter, 10, run_immediately=True))
     await asyncio.sleep(0.05)
     assert counter.calls == 1
     await stop(task)
@@ -50,7 +47,7 @@ async def test_run_immediately_calls_once_before_the_first_interval():
 
 async def test_waits_one_interval_first_unless_run_immediately():
     counter = Counter()
-    task = asyncio.create_task(periodic().run_periodic(counter, 0.05, run_immediately=False))
+    task = asyncio.create_task(run_periodic(counter, 0.05, run_immediately=False))
     await asyncio.sleep(0.02)
     assert counter.calls == 0
     await asyncio.sleep(0.15)
@@ -61,7 +58,7 @@ async def test_waits_one_interval_first_unless_run_immediately():
 async def test_an_error_is_logged_and_the_loop_keeps_going(caplog):
     counter = Counter(fail_on={1: RuntimeError("boom")})
     with caplog.at_level(logging.ERROR, logger="app.tasks.periodic"):
-        task = asyncio.create_task(periodic().run_periodic(counter, 0.01, run_immediately=True))
+        task = asyncio.create_task(run_periodic(counter, 0.01, run_immediately=True))
         await wait_for_calls(counter, 3)
         await stop(task)
 
@@ -76,7 +73,7 @@ async def test_an_error_is_logged_and_the_loop_keeps_going(caplog):
 
 async def test_cancelling_stops_the_loop():
     counter = Counter()
-    task = asyncio.create_task(periodic().run_periodic(counter, 0.01, run_immediately=True))
+    task = asyncio.create_task(run_periodic(counter, 0.01, run_immediately=True))
     await wait_for_calls(counter, 2)
     await stop(task)
     assert task.cancelled()
@@ -87,7 +84,7 @@ async def test_cancelling_stops_the_loop():
 
 async def test_cancelled_error_from_the_function_stops_the_loop():
     counter = Counter(fail_on={1: asyncio.CancelledError()})
-    task = asyncio.create_task(periodic().run_periodic(counter, 0.01, run_immediately=True))
+    task = asyncio.create_task(run_periodic(counter, 0.01, run_immediately=True))
     with pytest.raises(asyncio.CancelledError):
         await task
     assert task.cancelled()
@@ -95,6 +92,5 @@ async def test_cancelled_error_from_the_function_stops_the_loop():
 
 
 def test_package_exports_run_periodic():
-    tasks = importlib.import_module("app.tasks")
-    assert tasks.__all__ == ["run_periodic"]
-    assert tasks.run_periodic is periodic().run_periodic
+    assert app.tasks.__all__ == ["run_periodic"]
+    assert app.tasks.run_periodic is run_periodic
