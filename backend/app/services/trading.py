@@ -20,6 +20,12 @@ Q4 = Decimal("0.0001")  # quantities: at most 4 decimal places
 CENT = Decimal("0.01")  # money
 DUST = Decimal("0.00005")  # a position below this is closed (float tolerance, PLAN.md §8)
 
+# The largest quantity one order may carry (CR-01). $10,000 buys at most 1,000,000 shares at
+# the smallest $0.01 fill, so this is far above anything the account can buy or hold. It also
+# keeps quantity × fill inside Decimal's default 28-digit context: 1e9 × $1,000,000.00 needs
+# 18 digits at cent resolution. An int, so Pydantic's `le` and the Decimal comparison are exact.
+MAX_QUANTITY = 1_000_000_000
+
 
 @dataclass(frozen=True, slots=True)
 class TradeResult:
@@ -62,7 +68,14 @@ def apply_trade(
     Buys update the weighted average cost; sells leave it unchanged. A position whose
     quantity falls below DUST is deleted. Raises TradeRejected for insufficient cash or
     shares, leaving the transaction for the caller to roll back.
+
+    A quantity above MAX_QUANTITY is rejected the same way (insufficient cash for a buy,
+    insufficient shares for a sell) before the account is read or any arithmetic runs: the
+    cent-rounded amount is computed before the side branch and would otherwise overflow the
+    default Decimal context.
     """
+    if quantity > MAX_QUANTITY:
+        raise TradeRejected("Insufficient cash" if side == "buy" else "Insufficient shares")
     profile = conn.execute(
         "SELECT cash_balance FROM users_profile WHERE id = ?", (user_id,)
     ).fetchone()

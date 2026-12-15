@@ -175,8 +175,11 @@ class Portfolio:
         """Execute a market order at the cached price rounded to cents (PLAN.md §8).
 
         Callers pass input already validated by TradeRequest: a normalized ticker, a side
-        of "buy" or "sell" and a positive quantity with at most 4 decimal places. Raises
-        TradeRejected when there is no usable cached price, or not enough cash or shares.
+        of "buy" or "sell" and a positive quantity of at most MAX_QUANTITY with at most 4
+        decimal places. Raises TradeRejected when there is no usable cached price, or not
+        enough cash or shares. apply_trade enforces MAX_QUANTITY again as TradeRejected, so a
+        caller that skips TradeRequest (the Phase 3 chat executor) gets a per-trade rejection
+        rather than a Decimal error.
         """
         async with self._lock:
             entry = self._cache.get(ticker)

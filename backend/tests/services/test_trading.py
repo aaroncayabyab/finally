@@ -186,6 +186,57 @@ def test_selling_with_no_position_is_rejected_and_writes_no_row(db_path):
     assert account() == before == (10000.0, [], [])
 
 
+# --- oversize quantities (CR-01) ---
+
+
+@pytest.mark.parametrize(
+    ("side", "quantity", "message"),
+    [
+        ("buy", "1E+24", "Insufficient cash"),
+        ("sell", "1E+24", "Insufficient shares"),
+        ("buy", "1E+30", "Insufficient cash"),
+        ("sell", "1E+30", "Insufficient shares"),
+    ],
+)
+def test_oversize_quantity_is_rejected_before_decimal_arithmetic(db_path, side, quantity, message):
+    trade("AAPL", "buy", "5", "190.00")
+    before = account()
+    with pytest.raises(TradeRejected, match=f"^{message}$"):
+        trade("AAPL", side, quantity, "190.00")
+    assert account() == before
+
+
+def test_quantity_one_step_above_the_cap_is_rejected_even_with_cash(db_path):
+    set_cash("1000000000000")
+    before = account()
+    with pytest.raises(TradeRejected, match="^Insufficient cash$"):
+        trade("AAPL", "buy", "1000000000.0001", "0.01")
+    assert account() == before
+
+    trade("AAPL", "buy", "1000000000", "0.01")
+    assert positions() == [("AAPL", 1000000000.0, 0.01)]
+    assert cash() == 999990000000.0
+
+    before = account()
+    with pytest.raises(TradeRejected, match="^Insufficient shares$"):
+        trade("AAPL", "sell", "1000000000.0001", "0.01")
+    assert account() == before
+
+    trade("AAPL", "sell", "1000000000", "0.01")
+    assert positions() == []
+    assert cash() == 1000000000000.0
+
+
+def test_trade_arithmetic_at_the_cap_stays_inside_the_decimal_context(db_path):
+    before = account()
+    # 1e9 × $1,000,000.00 needs 18 digits at cent resolution: no InvalidOperation, a rejection
+    with pytest.raises(TradeRejected, match="^Insufficient cash$"):
+        trade("AAPL", "buy", "1000000000", "1000000.00")
+    with pytest.raises(TradeRejected, match="^Insufficient shares$"):
+        trade("AAPL", "sell", "1000000000", "1000000.00")
+    assert account() == before
+
+
 # --- the fill comes from the price cache (Portfolio) ---
 
 
@@ -229,3 +280,19 @@ async def test_portfolio_rejection_for_insufficient_cash_changes_nothing(priced)
     with pytest.raises(TradeRejected, match="^Insufficient cash$"):
         await Portfolio(cache, source).trade("AAPL", "buy", Decimal(1))
     assert account() == before
+
+
+async def test_portfolio_rejects_an_oversize_quantity_and_stays_usable(priced):
+    source, cache = priced
+    cache.update("AAPL", 190.0, 190.0)
+    portfolio = Portfolio(cache, source)
+    before = account()
+    with pytest.raises(TradeRejected, match="^Insufficient cash$"):
+        await portfolio.trade("AAPL", "buy", Decimal("1E+24"))
+    with pytest.raises(TradeRejected, match="^Insufficient shares$"):
+        await portfolio.trade("AAPL", "sell", Decimal("1E+30"))
+    assert account() == before
+
+    # The asyncio lock and the BEGIN IMMEDIATE transaction were released
+    result = await portfolio.trade("AAPL", "buy", Decimal(1))
+    assert result.price == Decimal("190.00")

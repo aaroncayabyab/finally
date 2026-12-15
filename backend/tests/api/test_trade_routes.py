@@ -104,6 +104,12 @@ async def test_large_four_decimal_quantity_passes_validation(client, aapl):
         buy(ticker="TOOLONG"),
         buy(ticker="a1"),
         {**buy(), "price": 1.0},
+        buy(quantity=1e24),
+        buy(quantity=1e24, side="sell"),
+        buy(quantity=1e30),
+        buy(quantity=1e30, side="sell"),
+        buy(quantity=10**24),
+        buy(quantity=1000000000.0001),
     ],
     ids=[
         "zero",
@@ -117,6 +123,12 @@ async def test_large_four_decimal_quantity_passes_validation(client, aapl):
         "TOOLONG",
         "a1",
         "extra-key",
+        "oversize-1e24-buy",
+        "oversize-1e24-sell",
+        "oversize-1e30-buy",
+        "oversize-1e30-sell",
+        "oversize-int-1e24",
+        "oversize-one-step-above-cap",
     ],
 )
 async def test_malformed_trades_are_422(client, aapl, payload):
@@ -131,6 +143,37 @@ async def test_non_json_encoder_quantities_are_422(client, aapl, raw):
     resp = await client.post(TRADE, content=content, headers=JSON)
     detail = assert_detail(resp, 422)
     assert detail.startswith("quantity: ")
+    assert trade_count() == 0
+
+
+# --- the quantity cap (CR-01) ---
+
+
+@pytest.mark.parametrize("side", ["buy", "sell"])
+@pytest.mark.parametrize("quantity", [1e24, 1e30], ids=["oversize-1e24", "oversize-1e30"])
+async def test_oversize_quantity_is_422_naming_the_quantity(client, aapl, side, quantity):
+    resp = await client.post(TRADE, json=buy(quantity=quantity, side=side))
+    detail = assert_detail(resp, 422)
+    assert detail.startswith("quantity: ")
+    assert trade_count() == 0
+
+    after = await client.post(TRADE, json=buy(quantity=1))
+    assert after.status_code == 200
+
+
+@pytest.mark.parametrize(
+    ("quantity", "side", "message"),
+    [
+        (1000000000, "buy", "Insufficient cash"),
+        (1000000000, "sell", "Insufficient shares"),
+        (999999999.9999, "buy", "Insufficient cash"),
+        (999999999.9999, "sell", "Insufficient shares"),
+    ],
+    ids=["cap-buy", "cap-sell", "below-cap-buy", "below-cap-sell"],
+)
+async def test_quantity_at_the_cap_passes_validation(client, aapl, quantity, side, message):
+    resp = await client.post(TRADE, json=buy(quantity=quantity, side=side))
+    assert assert_detail(resp, 400) == message
     assert trade_count() == 0
 
 

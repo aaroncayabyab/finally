@@ -7,7 +7,7 @@ from typing import Annotated
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator
 
 from app.market import normalize_ticker
-from app.services.trading import Side
+from app.services.trading import MAX_QUANTITY, Side
 
 __all__ = ["Side", "Ticker", "TradeRequest", "WatchlistAddRequest"]
 
@@ -16,13 +16,14 @@ Ticker = Annotated[str, AfterValidator(normalize_ticker)]
 
 
 class TradeRequest(BaseModel):
-    """A market order: {ticker, quantity, side}. Quantity > 0 with at most 4 decimals."""
+    """A market order: {ticker, quantity, side}. Quantity > 0 and at most MAX_QUANTITY
+    (1,000,000,000), with at most 4 decimals."""
 
     model_config = ConfigDict(extra="forbid")
 
     ticker: Ticker
     side: Side
-    quantity: float = Field(gt=0, allow_inf_nan=False, strict=True)
+    quantity: float = Field(gt=0, le=MAX_QUANTITY, allow_inf_nan=False, strict=True)
 
     @field_validator("quantity")
     @classmethod
