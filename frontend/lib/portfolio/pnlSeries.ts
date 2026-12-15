@@ -110,3 +110,25 @@ export function buildPnlSeries(
   }
   return series;
 }
+
+/**
+ * The stored points no line segment reaches, oldest first: every non-null point whose
+ * neighbours on both sides are null or absent. The chart draws these as dots, so no snapshot
+ * stranded between breaks is invisible. With `hasTail`, the last point is the live total, which
+ * the live dot already marks, so it is left out. O(n) and pure.
+ */
+export function isolatedPoints(
+  series: readonly PnlPoint[],
+  hasTail: boolean,
+): (PnlPoint & { v: number })[] {
+  const out: (PnlPoint & { v: number })[] = [];
+  const end = hasTail ? series.length - 1 : series.length;
+  for (let i = 0; i < end; i++) {
+    const { t, v } = series[i];
+    if (v === null) continue;
+    const before = i > 0 ? series[i - 1].v : null;
+    const after = i < series.length - 1 ? series[i + 1].v : null;
+    if (before === null && after === null) out.push({ t, v });
+  }
+  return out;
+}

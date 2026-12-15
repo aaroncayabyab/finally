@@ -4,7 +4,8 @@
 // right edge matches the header. History refetches every 60 s here (trades and resets refetch it
 // through lib/account/actions.ts). The section is hand-built rather than a Panel because it
 // carries data-points (non-null plotted points), data-breaks (null points, each a line break
-// across an outage) and data-trend (up | down) for tests.
+// across an outage), data-isolated (stored snapshots no segment reaches, drawn as dots) and
+// data-trend (up | down) for tests.
 "use client";
 
 import { useEffect, useId, useMemo } from "react";
@@ -50,7 +51,7 @@ import {
 } from "@/lib/format";
 import { marketStore } from "@/lib/market/marketStore";
 import { round2 } from "@/lib/portfolio/derive";
-import { buildPnlSeries } from "@/lib/portfolio/pnlSeries";
+import { buildPnlSeries, isolatedPoints } from "@/lib/portfolio/pnlSeries";
 
 const HISTORY_ERROR = "Couldn't load portfolio history. Retry, or wait for the next update.";
 
@@ -105,6 +106,9 @@ export function PnlChart() {
     () => buildPnlSeries(snapshots ?? [], shownTail.total, shownTail.at, firstTickAt),
     [snapshots, shownTail, firstTickAt],
   );
+  // The tail is the last point whenever the live total is known (buildPnlSeries).
+  const hasTail = shownTail.total !== null && shownTail.at !== null;
+  const isolated = useMemo(() => isolatedPoints(series, hasTail), [series, hasTail]);
   const yDomain = useMemo(() => paddedDomain(series, 1), [series]);
   const gradientId = svgId(useId(), "pnl-chart-fill");
   const titleId = useId();
@@ -113,8 +117,7 @@ export function PnlChart() {
   const first = plotted.length > 0 ? plotted[0] : null;
   const last = plotted.length > 0 ? plotted[plotted.length - 1] : null;
   const total = shownTail.total;
-  // The tail is the last point whenever the live total is known (buildPnlSeries).
-  const tailPoint = total !== null && shownTail.at !== null ? last : null;
+  const tailPoint = hasTail ? last : null;
 
   // Change since the first plotted point; the chart is down-colored only below it.
   let change: { money: string; pct: string; sign: Sign } | null = null;
@@ -199,6 +202,9 @@ export function PnlChart() {
               activeDot={{ r: 4, fill: color, stroke: CHART_INK.panel, strokeWidth: 2 }}
               isAnimationActive={false}
             />
+            {isolated.map((p) => (
+              <ReferenceDot key={p.t} x={p.t} y={p.v} r={3} fill={color} stroke="none" />
+            ))}
             {tailPoint !== null && tailPoint.v !== null && (
               <ReferenceDot
                 x={tailPoint.t}
@@ -221,6 +227,7 @@ export function PnlChart() {
       data-testid="pnl-chart"
       data-points={plotted.length}
       data-breaks={series.length - plotted.length}
+      data-isolated={isolated.length}
       data-trend={trend}
       className="flex h-[288px] min-h-0 flex-col overflow-hidden rounded-lg border border-border bg-panel"
     >
