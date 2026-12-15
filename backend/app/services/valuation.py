@@ -4,7 +4,9 @@ a missing price are null, never 0.
 
 A functional core: no cache, no clock and no commit. The caller reads holdings inside a
 transaction and supplies prices already rounded to cents, so every value here matches what the
-SSE stream showed. Arithmetic is Decimal; floats appear only in the output.
+SSE stream showed. Arithmetic is Decimal; floats appear only in the output. Each position is
+valued from the same 4 dp quantity and avg_cost it reports, so a client recomputing from the
+body (the browser's derivePortfolio) gets the same cents (review WR-04).
 """
 
 import sqlite3
@@ -56,13 +58,18 @@ def _money(value: Decimal) -> Decimal:
 def _value_position(
     row: PositionRow, price: float | None
 ) -> tuple[dict[str, object], Decimal | None, Decimal | None]:
-    """The wire entry for one position, plus its market value and P&L (None when unpriced)."""
-    quantity = _dec(row.quantity)
-    avg_cost = _dec(row.avg_cost)
+    """The wire entry for one position, plus its market value and P&L (None when unpriced).
+
+    The position is valued from the same 4 dp quantity and avg_cost the entry reports, so any
+    client recomputing from the body gets these cents (review WR-04). The stored average keeps
+    full precision in trading.py and only feeds the next buy's weighted average.
+    """
+    quantity = _dec(row.quantity).quantize(Q4, ROUND_HALF_UP)
+    avg_cost = _dec(row.avg_cost).quantize(Q4, ROUND_HALF_UP)
     entry: dict[str, object] = {
         "ticker": row.ticker,
-        "quantity": float(quantity.quantize(Q4, ROUND_HALF_UP)),
-        "avg_cost": float(avg_cost.quantize(Q4, ROUND_HALF_UP)),
+        "quantity": float(quantity),
+        "avg_cost": float(avg_cost),
         "current_price": None,
         "market_value": None,
         "unrealized_pnl": None,

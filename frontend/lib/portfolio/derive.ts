@@ -1,7 +1,9 @@
 // frontend/lib/portfolio/derive.ts
 // Browser-side valuation that mirrors backend/app/services/valuation.py (PLAN.md §8, UI-08).
-// Money is computed exactly on scaled integers (BigInt) and rounded half away from zero, so the
-// browser shows the same cents as GET /api/portfolio for the same prices.
+// Money is computed exactly on scaled integers (BigInt) and rounded half away from zero.
+// Both the browser and backend/app/services/valuation.py compute cost basis and percent
+// from the reported 4 dp quantity and avg_cost, and market value from the cent price, so the
+// browser shows the same cents as the server for the same prices (review WR-04).
 import type { Portfolio, Position } from "@/lib/api/types";
 
 export type LivePosition = Position & {
