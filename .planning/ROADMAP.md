@@ -64,7 +64,26 @@ Plans:
   3. A user can buy and sell from the trade bar (green Buy, red Sell, client validation, locked while in flight, inline server errors). The positions table, the heatmap (sized by weight, colored by P&L, stable layout) and the header total then update. All live values are computed in the browser from the stream
   4. The P&L chart plots total value on a true time scale and ends at the live header total. A user can add and remove watchlist tickers from the panel, with inline errors, and can reset after confirming in a dialog, after which every panel shows the fresh state
   5. Every panel has deliberate loading, empty and error states. Numbers use tabular figures, explicit signs and "—" for missing prices. The theme uses PLAN.md's colors in the approved modern-fintech style, motion respects `prefers-reduced-motion`, and the layout is desktop-first and still usable on a tablet
-**Plans**: TBD
+**Plans:** 8 plans
+
+Plans:
+**Wave 1**
+- [ ] 02-01-PLAN.md — Tracer: Next.js 16 static export served by FastAPI with live watchlist prices through the account store, market store and reference-counted EventSource; store and backoff tests; security headers; dev loop
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 02-02-PLAN.md — Design system: theme and motion tokens with reduced-motion overrides, shared formatters, primitives, toasts, status pill, dialog
+- [ ] 02-03-PLAN.md — Account logic: browser valuation matching the backend, mutation actions with refetch, last-request-wins server state, validation, selection store
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 02-04-PLAN.md — Workstation shell: responsive grid, every panel frame with skeletons, default selection, toast mount, chat slot
+- [ ] 02-05-PLAN.md — Live price components (FlashPrice, ChangeChip, Sparkline) and the finished watchlist with add, remove, selection and render isolation
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 02-06-PLAN.md — Header live totals, positions table and trade bar (validation, in-flight lock, prefill, verbatim errors)
+- [ ] 02-07-PLAN.md — Charts: selected-ticker main chart, stable P&L treemap, portfolio value chart with live tail and 60 s refresh
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [ ] 02-08-PLAN.md — Confirmed reset, Recharts profiler spike that tunes the chart cadences, stream-resilience and phase conformance tests, full gate
 **UI hint**: yes
 **Notes**:
   - Run `/gsd-ui-phase` first; its UI-SPEC is the design contract for this phase and the chat panel in Phase 3.
