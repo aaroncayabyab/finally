@@ -155,6 +155,20 @@ describe("Heatmap", () => {
     expect(screen.getByTestId("heatmap-tile-AAPL")).toHaveAttribute("data-selected", "false");
   });
 
+  it("shows a tooltip with Qty, Value, Weight and P&L on hover", async () => {
+    seedThree();
+    render(<Heatmap />);
+    fireEvent.mouseOver(screen.getByTestId("heatmap-tile-AAPL"));
+    const qty = await screen.findByText("Qty");
+    const card = qty.closest("div") as HTMLElement;
+    expect(within(card).getByText("AAPL")).toBeInTheDocument();
+    expect(within(card).getByText("10")).toBeInTheDocument();
+    expect(within(card).getByText("$1,013.00")).toBeInTheDocument();
+    expect(within(card).getByText("Weight")).toBeInTheDocument();
+    expect(within(card).getByText("Unrealized P&L")).toBeInTheDocument();
+    expect(within(card).getByText("+1.30%")).toBeInTheDocument();
+  });
+
   it("shows the color legend from -5% to +5%", () => {
     seedThree();
     render(<Heatmap />);
