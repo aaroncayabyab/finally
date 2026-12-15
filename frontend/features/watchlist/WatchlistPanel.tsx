@@ -10,20 +10,13 @@ import { useCallback, useMemo, useState } from "react";
 import { PanelState, Panel } from "@/components/Panel";
 import { Skeleton } from "@/components/Skeleton";
 import {
-  accountStore,
   refreshWatchlist,
   usePortfolioResource,
   useWatchlistResource,
 } from "@/lib/account/accountStore";
 import { removeTicker } from "@/lib/account/actions";
 import { cn } from "@/lib/cn";
-import {
-  moveSelection,
-  selectionAfterRemoval,
-  selectionStore,
-  selectTicker,
-  useSelected,
-} from "@/lib/ui/selectionStore";
+import { selectTicker, useSelected } from "@/lib/ui/selectionStore";
 
 import { AddTickerForm, type WatchlistMessage } from "./AddTickerForm";
 import { WatchlistRow } from "./WatchlistRow";
@@ -83,15 +76,9 @@ export function WatchlistPanel({ className }: { className?: string } = {}) {
 
   const onRemove = useCallback(async (ticker: string) => {
     setRemoving((s) => new Set(s).add(ticker));
-    // Decide where the selection goes from the order the user is looking at, before the
-    // refetch replaces it.
-    const { watchlist: wl, portfolio: pf } = accountStore.getState();
-    const order = wl.data?.map((e) => e.ticker) ?? [];
-    const positions = pf.data?.positions.map((p) => p.ticker) ?? [];
-    const next = selectionAfterRemoval(order, ticker, selectionStore.getState().selected, positions);
     try {
-      await removeTicker(ticker); // a 404 (removed concurrently) counts as removed
-      if (selectionStore.getState().selected === ticker) moveSelection(next);
+      // removeTicker hands the selection over; a 404 (removed concurrently) counts as removed.
+      await removeTicker(ticker);
     } catch {
       setMessage({ kind: "error", text: `Couldn't remove ${ticker}. Try again.` });
     } finally {
