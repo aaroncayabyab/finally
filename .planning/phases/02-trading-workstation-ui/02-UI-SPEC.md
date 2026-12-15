@@ -151,6 +151,8 @@ Accent is **not** used for buttons, links, focus rings, chart lines, the connect
 
 Single page (`app/page.tsx` only), a fixed-height app shell: the header and side columns stay put, and the center column scrolls internally when the viewport is short.
 
+**Visual hierarchy (focal order):** 1) the header portfolio total (the only Display 28 element), 2) the main chart for the selected ticker (largest panel, the only blue gradient fill), 3) the watchlist's live prices and flashes, 4) the trade bar (the only green/red filled buttons), 5) heatmap, P&L chart and positions as supporting detail. No other element may use Display size or a filled color block that competes with 1–4.
+
 ### Desktop (≥ 1280px)
 
 ```
@@ -196,7 +198,7 @@ Below 768px is not designed for (desktop-first, functional on tablet per PLAN.md
 | `PanelState` | Centered block for empty and error states: 20px lucide icon in `--color-ink-muted`, Heading 20/600 line, Body 14/400 prose (1.5), optional action button; 24px padding, 8px between lines |
 | `StatusDot` | 8px dot + Label 12 text in a pill (`--radius-full`, 1px border, 8px horizontal padding, 24px tall) |
 | `Toast` | `--color-overlay`, 1px border, `--radius-md`, 4px left bar in up (success) or down (error), 16px icon, Body 14 line + optional Label 12 line. Stack bottom-center of the center column, 16px from the bottom, max 3, auto-dismiss 4 s, `role="status"` |
-| `Dialog` | Centered, 400px wide, `--color-panel`, 1px border, `--radius-lg`, 24px padding, scrim `rgb(1 4 9 / 0.7)` + 4px backdrop blur. Focus trapped, Esc cancels, focus returns to the trigger on close |
+| `Dialog` | Centered, 400px wide, `--color-panel`, 1px border, `--radius-lg`, 24px padding, scrim `rgb(1 4 9 / 0.7)` + 4px backdrop blur. Focus trapped, Esc dismisses (same as the dismiss button), focus returns to the trigger on close |
 
 ---
 
@@ -219,7 +221,7 @@ The stale-stream trigger for yellow is decided by the planner (research Open Dec
 
 ### Watchlist panel (MKT-01, MKT-02, MKT-03, MKT-04)
 - Panel header: title "Watchlist" with the ticker count in `--color-ink-muted` ("Watchlist 10").
-- Add form under the header (12px horizontal padding, 8px vertical): `Input` 32px (Geist Mono, auto-uppercases as typed, `maxLength` 7, placeholder "Add ticker") + `submit` Button "Add" (`Plus` icon). Enter submits, Esc clears. Inline message line below (Label 12) for errors (down ink) or the duplicate notice (muted ink).
+- Add form under the header (12px horizontal padding, 8px vertical): `Input` 32px (Geist Mono, auto-uppercases as typed, `maxLength` 7, placeholder "e.g. PYPL", `aria-label="Ticker to add"`, flexes to fill ≈ 160px at the 304px column) + `submit` Button "Add ticker" (`Plus` icon, ≈ 112px). Enter submits, Esc clears. Inline message line below (Label 12) for errors (down ink) or the duplicate notice (muted ink).
 - Rows, 52px, 12px horizontal padding, 1px bottom divider `--color-border`, whole row is a button-like target (`role="button"`, `aria-pressed` for selection, Enter/Space selects):
   - Column 1 (flex, min 64px): ticker, Geist Mono 14/600 ink.
   - Column 2 (72px): sparkline, 72×24.
@@ -266,7 +268,7 @@ The stale-stream trigger for yellow is decided by the planner (research Open Dec
 - Order: server order. Panel body scrolls vertically past its height with the header sticky; on narrow widths the table scrolls horizontally inside the panel.
 
 ### Reset dialog (UI-06)
-- Trigger: header "Reset account". Dialog per the `Dialog` primitive: title Heading 20/600, body Body 14 (1.5), footer right-aligned: `ghost` "Cancel" (initial focus) and `destructive` "Reset account".
+- Trigger: header "Reset account". Dialog per the `Dialog` primitive: title Heading 20/600, body Body 14 (1.5), footer right-aligned: `ghost` "Keep my account" (initial focus, `data-testid="reset-cancel"`) and `destructive` "Reset account". The dismiss label names its outcome (nothing changes); the test id keeps its original name because tests target the id, not the label.
 - In flight: confirm shows its spinner and "Resetting…", both buttons disabled, Esc ignored. Success: dialog closes, toast, every panel refetches (portfolio, watchlist, history; Phase 3 also clears chat); price ring buffers are kept. Failure: dialog stays open with the error inline above the footer (down ink, `role="alert"`).
 
 ---
@@ -314,7 +316,7 @@ Flash mechanics (MKT-02): classes `flash-up` / `flash-down` drive a CSS `@keyfra
 | Element | Copy |
 |---------|------|
 | Primary CTA | "Buy AAPL" / "Sell AAPL" (ticker interpolated from the trade bar; "Buy" / "Sell" while the ticker field is empty or invalid). In flight: "Buying…" / "Selling…" |
-| Secondary CTA | Watchlist "Add" (`aria-label="Add ticker to watchlist"`; in flight the spinner replaces the icon) |
+| Secondary CTA | Watchlist "Add ticker" (visible label; `aria-label="Add ticker to watchlist"`; in flight the spinner replaces the icon and the label reads "Adding…") |
 | Success toast, buy | "Bought 10 AAPL at $190.00" |
 | Success toast, sell | "Sold 5 AAPL at $192.50" |
 | Success toast, reset | "Account reset to $10,000" |
@@ -341,10 +343,10 @@ Flash mechanics (MKT-02): classes `flash-up` / `flash-down` drive a CSS `@keyfra
 | Watchlist add failure | Server `detail` verbatim |
 | Watchlist remove failure | "Couldn't remove AAPL. Try again." |
 | Remove control | `aria-label="Remove AAPL from watchlist"`; tooltip when the ticker is held: "You hold AAPL, so its price keeps streaming." |
-| Destructive confirmation | Reset account: title "Reset your account?" body "This erases all positions, trade history, portfolio history and chat, then restores $10,000 in cash and the default watchlist. Live prices keep streaming." Buttons "Cancel" / "Reset account" (in flight "Resetting…") |
+| Destructive confirmation | Reset account: title "Reset your account?" body "This erases all positions, trade history, portfolio history and chat, then restores $10,000 in cash and the default watchlist. Live prices keep streaming." Buttons "Keep my account" / "Reset account" (in flight "Resetting…") |
 | Reset failure | "Reset failed. Your account was not changed. Try again." |
 
-Destructive actions in this phase: **Reset account** only (confirmation dialog, initial focus on Cancel). Watchlist remove is not treated as destructive (no confirmation; re-adding is trivial). Trades never confirm (PLAN.md).
+Destructive actions in this phase: **Reset account** only (confirmation dialog, initial focus on "Keep my account"). Watchlist remove is not treated as destructive (no confirmation; re-adding is trivial). Trades never confirm (PLAN.md).
 
 Tone: sentence case everywhere except panel titles (uppercase via CSS, authored in sentence case). No exclamation marks. Ticker symbols always uppercase.
 
