@@ -1,18 +1,14 @@
 // frontend/features/watchlist/WatchlistRow.tsx
 // One watchlist row bound to one ticker (02-UI-SPEC "Watchlist panel"). Memoized with stable
 // callbacks from the panel and subscribed to its own price, so a 2 Hz event re-renders only
-// the rows whose ticker changed (UI-03). The whole row selects (MKT-04); the remove control
-// never does.
+// the rows whose ticker changed (UI-03). The row is a plain container whose click selects for
+// pointer users (MKT-04); a real button holding the ticker selects for keyboard and
+// assistive-tech users. The remove control is that button's sibling and never selects, so no
+// interactive control is nested inside another (review WR-05).
 "use client";
 
 import { X } from "lucide-react";
-import {
-  memo,
-  useLayoutEffect,
-  useRef,
-  type KeyboardEvent,
-  type MouseEvent,
-} from "react";
+import { memo, useLayoutEffect, useRef, type MouseEvent } from "react";
 
 import { IconButton } from "@/components/Button";
 import { ChangeChip } from "@/components/ChangeChip";
@@ -78,12 +74,9 @@ export const WatchlistRow = memo(function WatchlistRow({
     return () => node.removeEventListener("animationend", end);
   }, [ticker, onHighlightEnd]);
 
-  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (e.target !== e.currentTarget) return; // keys on the remove button are its own
-    if (e.key === "Enter" || e.key === " ") {
-      e.preventDefault();
-      onSelect(ticker);
-    }
+  const select = (e: MouseEvent<HTMLButtonElement>) => {
+    e.stopPropagation(); // one selection per click, not one from the row as well
+    onSelect(ticker);
   };
 
   const remove = (e: MouseEvent<HTMLButtonElement>) => {
@@ -94,17 +87,12 @@ export const WatchlistRow = memo(function WatchlistRow({
   return (
     <div
       ref={el}
-      role="button"
-      tabIndex={0}
-      aria-pressed={selected}
       data-testid={`watchlist-row-${ticker}`}
       data-selected={selected ? "true" : "false"}
       onClick={() => onSelect(ticker)}
-      onKeyDown={onKeyDown}
       className={cn(
         "group relative flex h-13 shrink-0 cursor-pointer items-center gap-2 border-b border-border px-3",
         "transition-colors duration-(--motion-fast) ease-out hover:bg-raised",
-        "focus-visible:focus-glow outline-none",
         selected && "glow-selected bg-raised",
         highlighted && HIGHLIGHT,
       )}
@@ -112,12 +100,21 @@ export const WatchlistRow = memo(function WatchlistRow({
       {selected && (
         <span aria-hidden="true" className="absolute inset-y-0 left-0 w-0.5 bg-accent" />
       )}
-      <span
+      {/* Ticker only: FlashPrice renders a div skeleton before the first price, which a button
+          may not contain, and a ticker-only name stays stable while prices tick. */}
+      <button
+        type="button"
+        aria-pressed={selected}
+        data-testid={`watchlist-select-${ticker}`}
         title={ticker}
-        className="min-w-16 flex-1 truncate font-mono text-sm leading-5 font-semibold text-ink"
+        onClick={select}
+        className={cn(
+          "min-w-16 flex-1 truncate font-mono text-sm leading-5 font-semibold text-ink",
+          "rounded-sm text-left outline-none focus-visible:focus-glow",
+        )}
       >
         {ticker}
-      </span>
+      </button>
       <Sparkline ticker={ticker} />
       <span className="flex w-24 shrink-0 flex-col items-end">
         <FlashPrice

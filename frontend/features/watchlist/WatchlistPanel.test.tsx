@@ -118,6 +118,7 @@ function stream(rows: ReturnType<typeof sseRow>[]) {
 }
 
 const row = (t: string) => screen.getByTestId(`watchlist-row-${t}`);
+const select = (t: string) => screen.getByTestId(`watchlist-select-${t}`);
 const rowTickers = () =>
   Array.from(document.querySelectorAll("[data-testid^='watchlist-row-']")).map((el) =>
     el.getAttribute("data-testid")?.replace("watchlist-row-", ""),
@@ -381,30 +382,67 @@ describe("WatchlistPanel", () => {
   });
 
   describe("selection", () => {
-    it("selects a row by click, Enter or Space", async () => {
+    it("selects with a real button by click, Enter or Space", async () => {
       setup([entry("AAPL"), entry("NVDA"), entry("MSFT")]);
       const user = userEvent.setup();
       render(<WatchlistPanel />);
       await load();
-      expect(row("AAPL")).toHaveAttribute("role", "button");
-      expect(row("AAPL")).toHaveAttribute("aria-pressed", "false");
+      // The row is a plain container: no button role and no tab stop of its own (review WR-05).
+      expect(row("AAPL")).not.toHaveAttribute("role");
+      expect(row("AAPL")).not.toHaveAttribute("tabindex");
+      expect(select("AAPL").tagName).toBe("BUTTON");
+      expect(select("AAPL")).toHaveAttribute("type", "button");
+      expect(select("AAPL")).toHaveAttribute("aria-pressed", "false");
 
+      // Pointer users still click anywhere on the row.
       await user.click(row("NVDA"));
-      expect(row("NVDA")).toHaveAttribute("aria-pressed", "true");
+      expect(select("NVDA")).toHaveAttribute("aria-pressed", "true");
       expect(row("NVDA")).toHaveAttribute("data-selected", "true");
       expect(row("AAPL")).toHaveAttribute("data-selected", "false");
       expect(selectionStore.getState().selected).toBe("NVDA");
 
-      row("MSFT").focus();
+      select("MSFT").focus();
       await user.keyboard("{Enter}");
       expect(selectionStore.getState().selected).toBe("MSFT");
-      expect(row("MSFT")).toHaveAttribute("aria-pressed", "true");
+      expect(select("MSFT")).toHaveAttribute("aria-pressed", "true");
 
-      row("AAPL").focus();
+      select("AAPL").focus();
       await user.keyboard(" ");
       expect(selectionStore.getState().selected).toBe("AAPL");
       expect(row("AAPL")).toHaveAttribute("data-selected", "true");
-      expect(row("MSFT")).toHaveAttribute("aria-pressed", "false");
+      expect(select("MSFT")).toHaveAttribute("aria-pressed", "false");
+    });
+
+    it("keeps exactly one selection per click", async () => {
+      setup([entry("AAPL"), entry("NVDA")]);
+      const user = userEvent.setup();
+      render(<WatchlistPanel />);
+      await load();
+      const seq = () => selectionStore.getState().selectSeq;
+
+      const before = seq();
+      await user.click(select("NVDA"));
+      expect(seq()).toBe(before + 1);
+      expect(selectionStore.getState().selected).toBe("NVDA");
+
+      await user.click(row("NVDA"));
+      expect(seq()).toBe(before + 2);
+    });
+
+    it("nests no interactive control inside another", async () => {
+      setup([entry("AAPL"), entry("NVDA"), entry("MSFT")]);
+      render(<WatchlistPanel />);
+      await load();
+      for (const t of ["AAPL", "NVDA", "MSFT"]) {
+        const r = row(t);
+        // No control has an interactive ancestor, the row itself included.
+        for (const control of r.querySelectorAll("button")) {
+          expect(control.parentElement?.closest("button, [role='button'], [tabindex]")).toBeNull();
+        }
+        expect(r.querySelectorAll("button button")).toHaveLength(0);
+        const remove = screen.getByTestId(`watchlist-remove-${t}`);
+        expect(select(t).contains(remove)).toBe(false);
+      }
     });
 
     it("moves the selection to the row that took the removed row's place", async () => {

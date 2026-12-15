@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api/client";
 import type { Portfolio, TradeResult, WatchlistEntry } from "@/lib/api/types";
 import { marketStore } from "@/lib/market/marketStore";
+import { _resetSelectionForTests, selectionStore, selectTicker } from "@/lib/ui/selectionStore";
 import { mockApi } from "@/testing/mockApi";
 
 import { _resetAccountForTests, accountStore } from "./accountStore";
@@ -183,6 +184,116 @@ describe("account actions", () => {
       });
       const err = await rejection(removeTicker("PYPL"));
       expect(err.detail).toBe("boom");
+    });
+
+    describe("selection hand-off", () => {
+      const entry = (ticker: string): WatchlistEntry => ({
+        ticker,
+        price: 100,
+        previous_price: 100,
+        reference_price: 100,
+      });
+      const remaining = (removed: string) =>
+        ["AAPL", "NVDA", "MSFT"].filter((t) => t !== removed).map(entry);
+
+      beforeEach(() => {
+        accountStore.setState({
+          watchlist: { data: ["AAPL", "NVDA", "MSFT"].map(entry), status: "ready", error: null },
+          portfolio: { data: FRESH, status: "ready", error: null },
+        });
+        _resetSelectionForTests();
+        selectTicker("NVDA");
+      });
+
+      it("moves the selection to the row that took its place before the watchlist refetch", async () => {
+        const seq = selectionStore.getState().selectSeq;
+        let selectedAtRefetch: string | null | undefined;
+        mockApi({
+          "DELETE /api/watchlist/NVDA": { status: 204 },
+          "GET /api/watchlist": () => {
+            selectedAtRefetch = selectionStore.getState().selected;
+            return { status: 200, body: { tickers: remaining("NVDA") } };
+          },
+        });
+        await removeTicker("NVDA");
+        expect(selectedAtRefetch).toBe("MSFT");
+        expect(selectionStore.getState().selected).toBe("MSFT");
+        expect(selectionStore.getState().selectSeq).toBe(seq);
+      });
+
+      it("keeps a selection the user changed while the DELETE was in flight", async () => {
+        mockApi({
+          "DELETE /api/watchlist/NVDA": () => {
+            selectTicker("AAPL");
+            return { status: 204 };
+          },
+          "GET /api/watchlist": { status: 200, body: { tickers: remaining("NVDA") } },
+        });
+        const seq = selectionStore.getState().selectSeq;
+        await removeTicker("NVDA");
+        expect(selectionStore.getState().selected).toBe("AAPL");
+        expect(selectionStore.getState().selectSeq).toBe(seq + 1); // the user's click only
+      });
+
+      it("moves the selection the same way on a 404 and still refetches", async () => {
+        const seq = selectionStore.getState().selectSeq;
+        let selectedAtRefetch: string | null | undefined;
+        const api = mockApi({
+          "DELETE /api/watchlist/NVDA": {
+            status: 404,
+            body: { detail: "NVDA is not on the watchlist" },
+          },
+          "GET /api/watchlist": () => {
+            selectedAtRefetch = selectionStore.getState().selected;
+            return { status: 200, body: { tickers: remaining("NVDA") } };
+          },
+        });
+        await removeTicker("NVDA");
+        expect(selectedAtRefetch).toBe("MSFT");
+        expect(selectionStore.getState().selected).toBe("MSFT");
+        expect(selectionStore.getState().selectSeq).toBe(seq);
+        expect(routes(api.calls)).toEqual(["DELETE /api/watchlist/NVDA", "GET /api/watchlist"]);
+      });
+
+      it("leaves the selection unchanged and refetches nothing when the DELETE fails", async () => {
+        const seq = selectionStore.getState().selectSeq;
+        const api = mockApi({
+          "DELETE /api/watchlist/NVDA": { status: 500, body: { detail: "boom" } },
+        });
+        const err = await rejection(removeTicker("NVDA"));
+        expect(err.status).toBe(500);
+        expect(selectionStore.getState().selected).toBe("NVDA");
+        expect(selectionStore.getState().selectSeq).toBe(seq);
+        expect(routes(api.calls)).toEqual(["DELETE /api/watchlist/NVDA"]);
+      });
+
+      it("leaves the selection unchanged when an unselected row is removed", async () => {
+        const seq = selectionStore.getState().selectSeq;
+        mockApi({
+          "DELETE /api/watchlist/AAPL": { status: 204 },
+          "GET /api/watchlist": { status: 200, body: { tickers: remaining("AAPL") } },
+        });
+        await removeTicker("AAPL");
+        expect(selectionStore.getState().selected).toBe("NVDA");
+        expect(selectionStore.getState().selectSeq).toBe(seq);
+      });
+
+      it("selects the new first row when the selected last row is removed", async () => {
+        selectTicker("MSFT");
+        const seq = selectionStore.getState().selectSeq;
+        let selectedAtRefetch: string | null | undefined;
+        mockApi({
+          "DELETE /api/watchlist/MSFT": { status: 204 },
+          "GET /api/watchlist": () => {
+            selectedAtRefetch = selectionStore.getState().selected;
+            return { status: 200, body: { tickers: remaining("MSFT") } };
+          },
+        });
+        await removeTicker("MSFT");
+        expect(selectedAtRefetch).toBe("AAPL");
+        expect(selectionStore.getState().selected).toBe("AAPL");
+        expect(selectionStore.getState().selectSeq).toBe(seq);
+      });
     });
   });
 
