@@ -64,7 +64,7 @@ Plans:
   3. A user can buy and sell from the trade bar (green Buy, red Sell, client validation, locked while in flight, inline server errors). The positions table, the heatmap (sized by weight, colored by P&L, stable layout) and the header total then update. All live values are computed in the browser from the stream
   4. The P&L chart plots total value on a true time scale and ends at the live header total. A user can add and remove watchlist tickers from the panel, with inline errors, and can reset after confirming in a dialog, after which every panel shows the fresh state
   5. Every panel has deliberate loading, empty and error states. Numbers use tabular figures, explicit signs and "—" for missing prices. The theme uses PLAN.md's colors in the approved modern-fintech style, motion respects `prefers-reduced-motion`, and the layout is desktop-first and still usable on a tablet
-**Plans:** 10/10 plans executed
+**Plans:** 10/14 plans executed (4 gap-closure plans pending)
 
 Plans:
 **Wave 1**
@@ -86,6 +86,14 @@ Plans:
 
 **Wave 5** *(blocked on Wave 4 completion)*
 - [x] 02-10-PLAN.md — Confirmed reset, Recharts profiler spike that tunes the chart cadences, stream-resilience and phase conformance tests, full gate
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [ ] 02-11-PLAN.md — Gap CR-01: P&L line breaks follow the backend's thinning tiers and downsample step (3x expected spacing, 5 min floor), so multi-day history draws; isolated snapshots draw as dots
+- [ ] 02-12-PLAN.md — Gap WR-01 and WR-05: removing the selected row selects the row that took its place with the full Workstation mounted; watchlist row with a real select button and no nested controls
+- [ ] 02-13-PLAN.md — Gap WR-03 and WR-02: header leaves its skeletons after an empty first SSE event; the main-chart price never flashes on a ticker switch
+
+**Wave 7** *(blocked on Wave 6 completion)*
+- [ ] 02-14-PLAN.md — Gap WR-04: server P&L from the reported 4 dp average so browser and server agree to the cent; UI-SPEC amendments; full gates and static export rebuild
 **UI hint**: yes
 **Notes**:
   - Run `/gsd-ui-phase` first; its UI-SPEC is the design contract for this phase and the chat panel in Phase 3.
@@ -139,6 +147,6 @@ Phases execute in numeric order: 1 → 2 → 3 → 4
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Backend Trading API | 8/8 | Complete    | 2026-12-15 |
-| 2. Trading Workstation UI | 10/10 | In Progress | - |
+| 2. Trading Workstation UI | 10/14 | In Progress | - |
 | 3. AI Trading Copilot | 0/TBD | Not started | - |
 | 4. Packaging & E2E Verification | 0/TBD | Not started | - |
