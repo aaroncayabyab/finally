@@ -63,7 +63,9 @@ describe("Workstation", () => {
     const aapl = screen.getByTestId("watchlist-row-AAPL");
     // NVDA precedes AAPL in the DOM: the order of GET /api/watchlist, not alphabetical.
     expect(nvda.compareDocumentPosition(aapl) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(screen.getByTestId("price-NVDA")).toHaveTextContent("$500.12");
+    // Before the first SSE event the price cell is a skeleton, whatever the REST entry
+    // carries (UI-SPEC Loading States; plan 02-06 FlashPrice).
+    expect(screen.queryByTestId("price-NVDA")).toBeNull();
 
     act(() => {
       source.emitOpen();
