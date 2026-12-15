@@ -192,7 +192,7 @@ Below 768px is not designed for (desktop-first, functional on tablet per PLAN.md
 | `Button` | Heights 32 (panel) / 40 (trade bar), `--radius-md`, 14/600, 12px horizontal padding (16px at 40px height), icon 16px with 8px gap. Variants: `buy` (up fill, `#0d1117` text), `sell` (down fill, `#0d1117` text), `submit` (submit purple fill, white text), `destructive` (down fill, `#0d1117` text), `ghost` (transparent, 1px border, ink text; hover `--color-raised`), `text` (primary blue text, no border). Hover: fill lightens 8% (filter `brightness(1.08)`). Disabled: 40% opacity, `cursor: not-allowed`. Loading: 16px spinner replaces the icon and the label switches to its progressive form; width does not change |
 | `IconButton` | 24px square (44px coarse pointer), `--radius-sm`, 16px icon in `--color-ink-muted`, hover ink + `--color-raised`. Always has an `aria-label` |
 | `Input` | 32 or 40px, `--color-raised` fill, 1px `--color-border`, `--radius-md`, 14/400, 12px horizontal padding. Hover border `--color-border-strong`; focus border `--color-primary` plus the focus glow. Invalid: border `--color-down` and `aria-invalid="true"` |
-| `FlashPrice` | Span holding the formatted price. Keeps the last **displayed string** in a ref; when the new formatted string differs and a previous one exists, restarts the flash (see Motion). Never flashes on mount or on the first event after a reconnect |
+| `FlashPrice` | Span holding the formatted price. Keeps the last **displayed string** in a ref; when the new formatted string differs and a previous one exists, restarts the flash (see Motion). Never flashes on mount or on the first event after a reconnect. The main chart remounts its `FlashPrice` per selected ticker (`key={selected}`), so switching tickers never flashes. The skeleton lasts until the stream has delivered any event, even an empty one (amended by gap plan 02-13, reviews WR-02 and WR-03) |
 | `ChangeChip` | `▲`/`▼` + signed % (and optionally signed $), Label 12, up/down ink, zero in `--color-ink-muted` with no glyph, null `—` |
 | `Sparkline` | SVG path from the shared ring buffer (see Charts) |
 | `Skeleton` | `--color-raised` block, `--radius-sm`, shimmer gradient sweep 1.6 s linear infinite (static under reduced motion) |
@@ -223,7 +223,7 @@ The stale-stream trigger for yellow is decided by the planner (research Open Dec
 ### Watchlist panel (MKT-01, MKT-02, MKT-03, MKT-04)
 - Panel header: title "Watchlist" with the ticker count in `--color-ink-muted` ("Watchlist 10").
 - Add form under the header (12px horizontal padding, 8px vertical): `Input` 32px (Geist Mono, auto-uppercases as typed, `maxLength` 7, placeholder "e.g. PYPL", `aria-label="Ticker to add"`, flexes to fill ≈ 160px at the 304px column) + `submit` Button "Add ticker" (`Plus` icon, ≈ 112px). Enter submits, Esc clears. Inline message line below (Label 12) for errors (down ink) or the duplicate notice (muted ink).
-- Rows, 52px, 12px horizontal padding, 1px bottom divider `--color-border`, whole row is a button-like target (`role="button"`, `aria-pressed` for selection, Enter/Space selects):
+- Rows, 52px, 12px horizontal padding, 1px bottom divider `--color-border`. The row is a plain container whose click selects for pointer users. Keyboard and assistive-tech selection is a real `<button aria-pressed>` holding the ticker (`watchlist-select-TICKER`), reached with Tab and activated with Enter or Space. The remove control is a sibling of that button, never inside it, so no interactive control is nested (amended by gap plan 02-12, review WR-05):
   - Column 1 (flex, min 64px): ticker, Geist Mono 14/600 ink.
   - Column 2 (72px): sparkline, 72×24.
   - Column 3 (96px, right-aligned, two lines with 0 gap): `FlashPrice` Body 14/600 tabular; `ChangeChip` Label 12 below (vs reference price).
@@ -258,7 +258,7 @@ The stale-stream trigger for yellow is decided by the planner (research Open Dec
 - Panel, title "Portfolio value", 288px tall. Under the title on the right: change since the first plotted point as signed $ and % with glyph (Label 12, colored).
 - Data: `GET /api/portfolio/history` plus the live total as a single trailing point (replaced, not appended, ~1 Hz). Right edge equals the header total. Refetch after every trade or reset and every 60 s.
 - Line and area color: `--color-up` if the live total ≥ the first point, else `--color-down`.
-- Gaps: when consecutive snapshots are more than 5 min apart, insert a `null` point so the line breaks (`connectNulls={false}`).
+- Gaps: a `null` point breaks the line (`connectNulls={false}`) only where the gap between consecutive points exceeds max(5 min, 3 × the expected spacing). The expected spacing is the larger of the cleanup slot for the older point's age (60 s under 1 day, 10 min to 7 days, 1 h to 30 days, 1 day beyond) and the history downsample step (span / 499). A snapshot isolated between breaks draws as a 6 px dot in the line color (amended by gap plan 02-11, review CR-01).
 - If the live total is `null`, the trailing point is omitted and the change line shows `—`.
 
 ### Positions table (PFUI-03)
@@ -418,7 +418,7 @@ Coverage was checked after approval with the UI-consideration probe. It ran over
 
 Stable `data-testid`s (TICKER is the uppercase symbol):
 
-`header-total`, `header-cash`, `header-pnl`, `connection-status` (with `data-state="connecting|connected|reconnecting|disconnected"`), `reset-button`, `reset-dialog`, `reset-confirm`, `reset-cancel`, `watchlist`, `watchlist-row-TICKER` (with `data-selected="true|false"`), `price-TICKER` (carries `flash-up` / `flash-down` during a flash), `change-TICKER`, `sparkline-TICKER`, `watchlist-remove-TICKER`, `watchlist-add-input`, `watchlist-add-submit`, `watchlist-add-error`, `main-chart` (with `data-ticker` and `data-state="warming|ready"`), `trade-ticker`, `trade-quantity`, `trade-buy`, `trade-sell`, `trade-message`, `heatmap`, `heatmap-tile-TICKER` (with `data-pnl-sign="up|down|flat"`), `pnl-chart`, `positions-table`, `position-row-TICKER`, `toast`, and `chat-slot` (the Phase 3 aside).
+`header-total`, `header-cash`, `header-pnl`, `connection-status` (with `data-state="connecting|connected|reconnecting|disconnected"`), `reset-button`, `reset-dialog`, `reset-confirm`, `reset-cancel`, `watchlist`, `watchlist-row-TICKER` (with `data-selected="true|false"`), `watchlist-select-TICKER` (a button with `aria-pressed`, amended by gap plan 02-12), `price-TICKER` (carries `flash-up` / `flash-down` during a flash), `change-TICKER`, `sparkline-TICKER`, `watchlist-remove-TICKER`, `watchlist-add-input`, `watchlist-add-submit`, `watchlist-add-error`, `main-chart` (with `data-ticker` and `data-state="warming|ready"`), `trade-ticker`, `trade-quantity`, `trade-buy`, `trade-sell`, `trade-message`, `heatmap`, `heatmap-tile-TICKER` (with `data-pnl-sign="up|down|flat"`), `pnl-chart` (with `data-points`, `data-breaks` and `data-isolated`, amended by gap plan 02-11), `positions-table`, `position-row-TICKER`, `toast`, and `chat-slot` (the Phase 3 aside).
 
 Phase 3 reserves a `data-highlight="ai"` attribute on watchlist rows, position rows and heatmap tiles for the accent glow.
 

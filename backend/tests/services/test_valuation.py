@@ -1,6 +1,8 @@
 # backend/tests/services/test_valuation.py
 """Portfolio valuation: the PLAN.md §8 example, nulls for unpriced holdings, rounding."""
 
+from decimal import ROUND_HALF_UP, Decimal
+
 from app.database import read_transaction
 from app.services.valuation import PositionRow, read_holdings, value_portfolio
 
@@ -91,6 +93,40 @@ def test_losses_are_negative():
     assert position["unrealized_pnl"] == -100.0
     assert position["unrealized_pnl_percent"] == -5.0
     assert out.unrealized_pnl == -100.0
+
+
+def test_pnl_uses_the_reported_four_place_average_cost():
+    # 100 @ $100.00 then 200 @ $100.01: the stored average is 100.00666..., reported 100.0067.
+    # P&L comes from the reported average, so a client recomputing from the body gets these cents
+    # (review WR-04). The full-precision average gave -2.00 here.
+    out = value_portfolio(0.0, [PositionRow("AAPL", 300.0, 100.00666666666667)], {"AAPL": 100.0})
+    position = out.to_dict()["positions"][0]
+    assert position["avg_cost"] == 100.0067
+    assert position["market_value"] == 30000.0
+    assert position["unrealized_pnl"] == -2.01
+    assert position["unrealized_pnl_percent"] == -0.01
+    assert out.unrealized_pnl == -2.01
+
+
+def _cents(value: Decimal) -> Decimal:
+    return value.quantize(Decimal("0.01"), ROUND_HALF_UP)
+
+
+def test_each_position_is_consistent_with_its_own_reported_fields():
+    rows = [
+        PositionRow("AAPL", 300.0, 100.00666666666667),
+        PositionRow("MSFT", 7.0, 412.3456789),
+        PositionRow("NVDA", 0.3333, 123.45678),
+    ]
+    prices = {"AAPL": 100.0, "MSFT": 415.27, "NVDA": 120.01}
+    for position in value_portfolio(0.0, rows, prices).to_dict()["positions"]:
+        quantity = Decimal(str(position["quantity"]))
+        avg_cost = Decimal(str(position["avg_cost"]))
+        current = Decimal(str(position["current_price"]))
+        market_value = _cents(quantity * current)
+        assert Decimal(str(position["market_value"])) == market_value, position["ticker"]
+        expected_pnl = market_value - _cents(quantity * avg_cost)
+        assert Decimal(str(position["unrealized_pnl"])) == expected_pnl, position["ticker"]
 
 
 def test_read_holdings_on_a_fresh_database(db_path):
