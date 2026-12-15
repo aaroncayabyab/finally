@@ -1,10 +1,11 @@
 ---
 phase: "02"
 slug: "trading-workstation-ui"
-status: draft
+status: approved
 shadcn_initialized: false
 preset: none
 created: "2026-12-15"
+reviewed_at: "2026-12-15"
 ---
 
 # Phase 02 — UI Design Contract
@@ -328,6 +329,7 @@ Flash mechanics (MKT-02): classes `flash-up` / `flash-down` drive a CSS `@keyfra
 | Empty state body, watchlist | "Add a ticker above to start streaming its price." |
 | Short history, P&L chart (≤ 1 stored snapshot) | Chart still renders the flat line; caption under the plot, Label 12 muted: "History builds every minute." |
 | Warming-up, main chart | Heading: "Collecting live prices…" Body: "The chart fills in as prices stream in." |
+| Awaiting price, main chart | Heading: "Awaiting first price for ZZZZ" Body: "The chart starts when the first price arrives." |
 | No ticker to chart (empty watchlist and no positions) | Heading: "Nothing selected" Body: "Add a ticker to the watchlist to see its chart." |
 | Null price (any cell) | "—" ; watchlist change line: "Awaiting price" |
 | Connection labels | "Connecting…", "Live", "Reconnecting…", "Offline · retrying" (and "Delayed" if a stale rule is adopted) |
@@ -370,7 +372,9 @@ Skeletons should be visible for well under a second in normal operation (the str
 
 ## UI Considerations
 
-Applicable state considerations resolved: 26 covered, 3 backstop, 0 unresolved.
+Applicable state considerations resolved: 30 covered, 3 backstop, 0 unresolved.
+
+Coverage was checked after approval with the UI-consideration probe. It ran over 10 surfaces (header, status pill, watchlist, main chart, trade bar, heatmap, P&L chart, positions, reset dialog, toasts) and found 38 applicable considerations. The probe could not classify 3 surfaces (main chart, P&L chart, toasts). The user confirmed kinds for them: both charts are empty, loading, error, partial and populated; toasts are overflow and long-text. The user chose explicit resolutions for the 4 rows marked "(probe)" below. Empty-state and error copy stays in the Copywriting Contract, and the rows here refer to it rather than repeat it.
 
 | Category | Element(s) | Status | Resolution / Reason |
 |----------|------------|--------|---------------------|
@@ -402,6 +406,10 @@ Applicable state considerations resolved: 26 covered, 3 backstop, 0 unresolved.
 | long-text | Large money values (e.g. $1,234,567.89) | 🧪 backstop | Header Display 28 and table columns must not clip a 7-figure total; verify at 1280px with chat open |
 | interaction | Flash on displayed-price change only | ✅ covered | Same rounded price never flashes; first paint and reconnect snapshot never flash; consecutive same-direction changes each restart the animation |
 | interaction | Selection sync | ✅ covered | Selecting a ticker in the watchlist, positions or heatmap updates the main chart, marks the selection in all three with the accent indicator, and prefills the trade bar ticker |
+| partial | Main chart, selected ticker with no price yet (probe) | ✅ covered | With Massive, a just-added ticker has a `null` price. The chart header shows `—` for price and change. The plot shows the warming-up state with "Awaiting first price for ZZZZ" (ticker substituted) and `data-state="warming"`. It switches to the normal warming-up or ready state when the first price arrives |
+| long-text | Toast text (probe) | ✅ covered | Each toast line is clamped to 2 lines (`line-clamp-2`), and the full text goes in `title`. The toast width does not grow past its max width |
+| overflow | Toast stack (probe) | ✅ covered | At most 3 toasts are visible. A 4th dismisses the oldest. Each auto-dismisses after 4 s (per the `Toast` primitive) |
+| overflow | Status pill label width (probe) | ✅ covered | The pill has a fixed `min-width` sized for its longest label, "Offline · retrying". State changes do not shift the header layout. Check this visually at 768px and 1280px |
 | a11y | Live regions | ✅ covered | Only the status pill, toasts and inline errors are announced; streaming prices never sit in an `aria-live` region |
 
 ---
@@ -438,12 +446,12 @@ Phase 3 must use these, not new values:
 
 ## Checker Sign-Off
 
-- [ ] Dimension 1 Copywriting: PASS
-- [ ] Dimension 2 Visuals: PASS
-- [ ] Dimension 3 Color: PASS
-- [ ] Dimension 4 Typography: PASS
-- [ ] Dimension 5 Spacing: PASS
-- [ ] Dimension 6 Registry Safety: PASS
-- [ ] Dimension 7 Inventory Provenance: PASS
+- [x] Dimension 1 Copywriting: PASS (after revision 1: "Cancel" became "Keep my account")
+- [x] Dimension 2 Visuals: PASS
+- [x] Dimension 3 Color: PASS
+- [x] Dimension 4 Typography: PASS
+- [x] Dimension 5 Spacing: FLAG (non-blocking). The 12px dense-data exception is declared. Skeleton bar heights of 14px are off the 4px grid; use 12px or 16px at build time
+- [x] Dimension 6 Registry Safety: PASS
+- [x] Dimension 7 Inventory Provenance: PASS
 
-**Approval:** pending
+**Approval:** approved 2026-12-15 (gsd-ui-checker, revision 1 of 2)
