@@ -86,3 +86,8 @@ export function useWatchlistResource(): Resource<WatchlistEntry[]> {
 export function useHistoryResource(): Resource<Snapshot[]> {
   return useStore(accountStore, (s) => s.history);
 }
+
+/** Skeleton for the RED step: resets state only. */
+export function _resetAccountForTests(): void {
+  accountStore.setState(accountStore.getInitialState(), true);
+}
