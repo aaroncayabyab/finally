@@ -13,6 +13,7 @@ import {
   breakThreshold,
   buildPnlSeries,
   DAY_MS,
+  isolatedPoints,
   type PnlPoint,
   slotFor,
 } from "./pnlSeries";
@@ -310,6 +311,7 @@ describe("outages", () => {
     expect(breaks).toHaveLength(1);
     expect(breaks[0].t).toBeGreaterThan(NOW - 2 * DAY_MS);
     expect(breaks[0].t).toBeLessThan(NOW - 8 * HOUR);
+    expect(isolatedPoints(series, true)).toEqual([]);
   });
 
   it("breaks before a live tail that comes two days after a single snapshot", () => {
@@ -337,5 +339,28 @@ describe("purity", () => {
     expect(JSON.stringify(input)).toBe(before);
     expect(second).toEqual(first);
     expect(second).not.toBe(first);
+  });
+});
+
+describe("isolatedPoints", () => {
+  const a: PnlPoint = { t: NOW, v: 1 };
+  const b: PnlPoint = { t: NOW + 2 * HOUR, v: 2 };
+  const c: PnlPoint = { t: NOW + 4 * HOUR, v: 3 };
+  const gap = (t: number): PnlPoint => ({ t, v: null });
+
+  it("returns every point with a break or nothing on both sides, leaving out a live tail", () => {
+    const series = [a, gap(NOW + HOUR), b, gap(NOW + 3 * HOUR), c];
+    expect(isolatedPoints(series, true)).toEqual([a, b]);
+    expect(isolatedPoints(series, false)).toEqual([a, b, c]);
+  });
+
+  it("returns nothing for connected points or an empty series", () => {
+    expect(isolatedPoints([a, b], false)).toEqual([]);
+    expect(isolatedPoints([a, b], true)).toEqual([]);
+    expect(isolatedPoints([], false)).toEqual([]);
+  });
+
+  it("returns a lone point when there is no live tail", () => {
+    expect(isolatedPoints([a], false)).toEqual([a]);
   });
 });
