@@ -9,7 +9,10 @@
 import { useEffect, useMemo } from "react";
 
 import { Toaster } from "@/components/Toaster";
+import { MainChart } from "@/features/chart/MainChart";
 import { Header } from "@/features/header/Header";
+import { Heatmap } from "@/features/heatmap/Heatmap";
+import { PnlChart } from "@/features/pnl/PnlChart";
 import { PositionsTable } from "@/features/positions/PositionsTable";
 import { TradeBar } from "@/features/trade/TradeBar";
 import { WatchlistPanel } from "@/features/watchlist/WatchlistPanel";
@@ -67,9 +70,13 @@ export function Workstation() {
         <div className="flex min-w-0 flex-col lg:min-h-0 lg:pl-4">
           <div className="relative flex min-h-0 flex-1 flex-col">
             <div className="flex flex-col gap-4 *:shrink-0 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
+              <MainChart />
               <TradeBar />
               <div className="@container">
-                <div className="grid grid-cols-1 gap-4 @min-[640px]:grid-cols-2" />
+                <div className="grid grid-cols-1 gap-4 @min-[640px]:grid-cols-2">
+                  <Heatmap />
+                  <PnlChart />
+                </div>
               </div>
               <PositionsTable />
             </div>

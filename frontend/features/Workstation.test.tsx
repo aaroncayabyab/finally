@@ -1,7 +1,7 @@
 // frontend/features/Workstation.test.tsx
 // Tracer: fetch + EventSource through the account and market stores to rendered rows, plus the
 // shell: panel frames, the live connection pill, default selection and the empty chat slot.
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { Workstation } from "@/features/Workstation";
@@ -107,10 +107,12 @@ describe("Workstation", () => {
     mockDefaultApi();
     render(<Workstation />);
 
-    expect(screen.getByRole("heading", { level: 1, name: "FinAlly" })).toBeInTheDocument();
-    expect(screen.getByText("Portfolio value")).toBeInTheDocument();
-    expect(screen.getByText("Cash")).toBeInTheDocument();
-    expect(screen.getByText("Unrealized P&L")).toBeInTheDocument();
+    const header = within(screen.getByRole("banner"));
+    expect(header.getByRole("heading", { level: 1, name: "FinAlly" })).toBeInTheDocument();
+    expect(header.getByText("Portfolio value")).toBeInTheDocument();
+    expect(header.getByText("Cash")).toBeInTheDocument();
+    expect(header.getByText("Unrealized P&L")).toBeInTheDocument();
+    expect(header.getByTestId("connection-status")).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Trade" })).toBeInTheDocument();
 
     const positions = screen.getByTestId("positions-table");
@@ -129,6 +131,39 @@ describe("Workstation", () => {
     await waitFor(() => expect(selectionStore.getState().selected).toBe("NVDA"));
     // A default selection is not a user selection, so the trade bar is not prefilled.
     expect(selectionStore.getState().selectSeq).toBe(0);
+  });
+
+  it("renders the main chart, heatmap and P&L chart frames in the center column", async () => {
+    mockDefaultApi();
+    render(<Workstation />);
+
+    const chart = screen.getByTestId("main-chart");
+    expect(chart).toHaveAttribute("data-ticker", "");
+    expect(screen.getByTestId("heatmap")).toHaveTextContent("Holdings map");
+    expect(screen.getByTestId("pnl-chart")).toHaveTextContent("Portfolio value");
+    expect(screen.getByRole("region", { name: "Holdings map" })).toBe(screen.getByTestId("heatmap"));
+    expect(screen.getByRole("region", { name: "Portfolio value" })).toBe(
+      screen.getByTestId("pnl-chart"),
+    );
+
+    await screen.findByTestId("watchlist-row-NVDA");
+    await waitFor(() =>
+      expect(screen.getByTestId("main-chart")).toHaveAttribute("data-ticker", "NVDA"),
+    );
+
+    // Center column order: main chart, trade bar, heatmap, P&L chart, positions.
+    const order = [
+      screen.getByTestId("main-chart"),
+      screen.getByRole("region", { name: "Trade" }),
+      screen.getByTestId("heatmap"),
+      screen.getByTestId("pnl-chart"),
+      screen.getByTestId("positions-table"),
+    ];
+    for (let i = 1; i < order.length; i += 1) {
+      expect(
+        order[i - 1].compareDocumentPosition(order[i]) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    }
   });
 
   it("keeps the Phase 3 chat slot empty", async () => {
