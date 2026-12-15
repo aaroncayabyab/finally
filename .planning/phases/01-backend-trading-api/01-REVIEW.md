@@ -1,208 +1,101 @@
 ---
 phase: 01-backend-trading-api
-reviewed: 2026-12-15T16:00:00Z
+reviewed: 2026-12-15T18:00:00Z
 depth: standard
-files_reviewed: 42
+files_reviewed: 5
 files_reviewed_list:
-  - backend/app/api/__init__.py
-  - backend/app/api/deps.py
-  - backend/app/api/errors.py
-  - backend/app/api/portfolio.py
   - backend/app/api/schemas.py
-  - backend/app/api/system.py
-  - backend/app/api/watchlist.py
-  - backend/app/database/__init__.py
-  - backend/app/errors.py
-  - backend/app/main.py
-  - backend/app/market/demo.py
-  - backend/app/market/massive_source.py
-  - backend/app/market/stream.py
   - backend/app/services/portfolio.py
-  - backend/app/services/pricing.py
-  - backend/app/services/snapshots.py
   - backend/app/services/trading.py
-  - backend/app/services/valuation.py
-  - backend/app/tasks/__init__.py
-  - backend/app/tasks/periodic.py
-  - backend/pyproject.toml
-  - backend/tests/api/__init__.py
-  - backend/tests/api/conftest.py
-  - backend/tests/api/test_http_contract.py
-  - backend/tests/api/test_portfolio_read.py
-  - backend/tests/api/test_reset_history.py
   - backend/tests/api/test_trade_routes.py
-  - backend/tests/api/test_watchlist.py
-  - backend/tests/conftest.py
-  - backend/tests/market/test_massive.py
-  - backend/tests/market/test_stream.py
-  - backend/tests/services/__init__.py
-  - backend/tests/services/test_concurrency.py
-  - backend/tests/services/test_snapshot_math.py
-  - backend/tests/services/test_snapshot_service.py
   - backend/tests/services/test_trading.py
-  - backend/tests/services/test_valuation.py
-  - backend/tests/tasks/__init__.py
-  - backend/tests/tasks/test_periodic.py
-  - backend/tests/test_app.py
-  - backend/tests/test_database.py
-  - backend/tests/test_runtime_deps.py
 findings:
-  critical: 1
-  warning: 2
-  info: 8
-  total: 11
-  necessity: 1
+  critical: 0
+  warning: 1
+  info: 2
+  total: 3
+  necessity: 0
 status: issues_found
 ---
 
-# Phase 1: Code Review Report
+# Phase 1: Code Review Report (incremental, gap-closure plan 01-08)
 
-**Reviewed:** 2026-12-15T16:00:00Z
+**Reviewed:** 2026-12-15T18:00:00Z
 **Depth:** standard
-**Files Reviewed:** 42
+**Files Reviewed:** 5
 **Status:** issues_found
 
 ## Summary
 
-I reviewed the Phase 1 backend: the HTTP layer (`app/api/`), the services (trading, valuation, snapshots, portfolio, pricing), the database helpers, the lifespan and periodic tasks, and the small changes to the market package. I checked each against PLAN.md §6-8. The full suite passes (294 tests, `uv run --locked pytest -q`).
+This is an incremental review of the five files that changed since `fc98fb6`, in gap-closure plan 01-08. That plan fixes the earlier review's CR-01: a trade quantity of about 1e24 or more made `apply_trade` raise `decimal.InvalidOperation`, so `POST /api/portfolio/trade` returned 500. I read every file in full and the diff, ran the whole suite (`.venv/bin/python -m pytest`: 315 passed), and checked the edge cases with short scratch probes in a temporary database (nothing was written to the repo).
 
-Overall the structure is sound. One asyncio lock serializes writers, every unit of work uses `BEGIN IMMEDIATE`, valuation has a pure functional core, and the error-format override is consistent. I confirmed three defects with scratch probes (temporary files, since deleted):
+**CR-01 is resolved.**
+- `TradeRequest.quantity` now has `le=MAX_QUANTITY`. Probes confirm that `1e24`, the integer `10**24` and `1000000000.0001` all fail with `less_than_equal`, so they return 422 before any Decimal arithmetic. `1000000000` and `999999999.9999` pass validation.
+- `apply_trade` checks the cap first (`trading.py:77-78`), before it reads the account or multiplies. A `Portfolio.trade` caller that skips `TradeRequest` now gets `TradeRejected` for an oversize quantity, not a Decimal error. A test confirms the lock and transaction are released afterwards.
+- The new tests cover both layers, both sides and the values on each side of the cap.
 
-- **CR-01:** a very large but well-formed `quantity` (≥ ~1e24) raises `decimal.InvalidOperation` inside the trade transaction. The API returns a generic **500** instead of a PLAN.md §8 400/422. Buys and sells are both affected.
-- **WR-01:** rounding cash to the cent on every trade breaks the PLAN.md §7 rule that a trade leaves total value unchanged. 100 buys of 0.0001 AAPL at $149.99, then one sell, turned $10,000.00 into $10,000.50. Unrealized P&L read $0.00 the whole time.
-- **WR-02:** a DNS-rebinding attack gets past the same-origin guard (decision D-01), because it compares `Origin` with the request's own `Host` header. `POST /api/portfolio/reset` with `Origin: http://evil.example:8000` and `Host: evil.example:8000` returned 200.
+The remaining problems are about how far the new docstrings overstate the protection:
+- **WR-01:** the `Portfolio.trade` docstring now says the Phase 3 chat executor may skip `TradeRequest`. But `apply_trade` only guards the upper bound. A zero, negative or NaN quantity from such a caller still crashes, or creates cash out of nothing.
+- **IN-01:** the "inside the Decimal context" argument assumes a bound on the fill price that nothing enforces.
+- **IN-02:** the oversize rejection reuses "Insufficient cash"/"Insufficient shares", and one test pins that wording in a setup where it is false.
+
+The `apply_trade` guard repeats the Pydantic bound on purpose, as defense in depth for callers that are not HTTP routes, so it is not a necessity finding.
 
 ## Narrative Findings (AI reviewer)
 
-## Critical Issues
-
-### CR-01: Very large trade quantities crash the trade path with HTTP 500
-
-**File:** `backend/app/api/schemas.py:25-32`, `backend/app/services/trading.py:78`
-**Issue:** `TradeRequest.quantity` has a lower bound (`gt=0`) and a 4-decimal check, but no upper bound. `apply_trade` then computes `(quantity * fill).quantize(CENT, ROUND_HALF_UP)` in the default Decimal context, which has 28 digits of precision. Any product that needs more than 28 digits at cent resolution raises `decimal.InvalidOperation`. That covers any quantity from about 1e23 up. The amount is computed before the buy/sell branch, so sells fail as well. No handler maps the error, so `_unexpected` returns `500 {"detail":"Internal server error"}`. Probe results with AAPL cached at 190.00:
-
-```
-Q 1e+24 buy 500 {"detail":"Internal server error"}
-Q 1e+24 sell 500 {"detail":"Internal server error"}
-Q 1e+300 buy 500 ...
-```
-
-PLAN.md §8 requires 422 for an invalid quantity, or 400 for insufficient cash or shares, and never 500. The schema docstring says the chat executor will reuse `TradeRequest` (Phase 3). An LLM-proposed trade with a huge quantity would then raise inside the chat execution loop rather than produce a per-trade `"failed"` result.
-
-**Fix:** Bound the quantity at validation time, so the request fails as 422 before it reaches Decimal arithmetic. As a second layer, make the trade math unable to overflow:
-
-```python
-# schemas.py
-MAX_QUANTITY = 1_000_000_000  # far above anything $10k can buy at >= $0.01
-
-class TradeRequest(BaseModel):
-    ...
-    quantity: float = Field(gt=0, le=MAX_QUANTITY, allow_inf_nan=False, strict=True)
-```
-
-```python
-# trading.py: also reject before arithmetic, for callers that bypass TradeRequest
-if quantity > MAX_QUANTITY:
-    raise TradeRejected("Insufficient cash" if side == "buy" else "Insufficient shares")
-```
-
-Add a `buy(quantity=1e24)` and a `sell` case to `test_malformed_trades_are_422`.
-
 ## Warnings
 
-### WR-01: Rounding cash per trade breaks "trades don't change total value" and lets cash be created from nothing
+### WR-01: `Portfolio.trade` docstring tells the chat executor to skip `TradeRequest`, but `apply_trade` checks only the upper bound
 
-**File:** `backend/app/services/trading.py:78-91` (with `backend/app/services/valuation.py:74-76`)
-**Issue:** Each trade moves cash by `amount = (quantity * fill).quantize(CENT, ROUND_HALF_UP)`. The position, however, records the unrounded fill as `avg_cost`, and valuation prices the whole position at `quantity * price`. With quantities of up to 4 decimals and 2-decimal prices, the exact amount has up to 6 decimals. Every trade therefore drops or adds up to half a cent that the position does not account for, and splitting one order into many small ones compounds the error. I reproduced it with `apply_trade` directly:
+**File:** `backend/app/services/portfolio.py:177-183` (with `backend/app/services/trading.py:77-78`, `backend/app/api/schemas.py:2`)
+**Issue:** The new docstring says: "apply_trade enforces MAX_QUANTITY again as TradeRejected, so a caller that skips TradeRequest (the Phase 3 chat executor) gets a per-trade rejection rather than a Decimal error." This names the chat executor as a caller that skips `TradeRequest`, and it implies that skipping is safe. Two other sources say the opposite:
+- `schemas.py:2` says these request models are "shared by the HTTP routes and the chat executor".
+- Threat T-01-27 in 01-08-PLAN.md says "Phase 3 must validate each LLM trade with TradeRequest.model_validate".
 
-```
-100 x buy 0.0001 AAPL @ 149.99  -> cash 9999.00 (each 0.014999 rounds to 0.01)
-                                  total_value 10000.50, unrealized_pnl 0.00
-sell 0.01 AAPL @ 149.99          -> cash 10000.50, positions []
-```
+The safety claim is also false for every input except an oversize one. `apply_trade` checks only `quantity > MAX_QUANTITY`. I probed it on a fresh account at a $190.00 fill:
+- `Decimal("0")` buy on an unheld ticker: `decimal.InvalidOperation` (DivisionUndefined, from `new_avg = (...) / new_qty` with `new_qty == 0`, `trading.py:97`). This is the same failure CR-01 fixed.
+- `Decimal("-100")` buy: **succeeds and raises cash to $29,000.00**. `amount` is negative, so `cash -= amount` adds money, and the negative `new_qty` falls under `DUST`, which deletes the position.
+- `Decimal("NaN")`: `decimal.InvalidOperation` from the new guard itself, because ordering comparisons on a Decimal NaN raise under the default context.
 
-That is $0.50 created from nothing. Cost basis and cash disagree: the position says $1.50 was paid and the cash says $1.00. This contradicts PLAN.md §7 ("trades fill at the current price with no fees, so they don't change total value"). The post-trade snapshot also records a jump in value that has no market cause. The amounts are small, but the accounting identity is broken, and the same error accumulates in ordinary use with fractional quantities.
+If a Phase 3 implementer follows this docstring and passes LLM quantities straight to `Portfolio.trade`, a negative quantity from the model creates cash out of nothing. A zero quantity aborts the remaining actions with an unhandled exception.
 
-**Fix:** Do not round money that moves. `quantity` (≤ 4 dp) times `fill` (2 dp) is exact at 6 dp. Store it exactly and round only for display:
-
+**Fix:** Pick one contract and enforce it. Either correct the docstring so it requires `TradeRequest`:
 ```python
-EXACT = Decimal("0.000001")
-amount = (quantity * fill).quantize(EXACT)  # exact: 4 dp x 2 dp
+        Callers must pass input validated by TradeRequest (the HTTP route and the Phase 3
+        chat executor both do): a normalized ticker, a side of "buy" or "sell" and a
+        positive quantity of at most MAX_QUANTITY with at most 4 decimal places. apply_trade
+        re-checks only the upper bound, as defense in depth against Decimal overflow.
 ```
-
-This keeps cash at 6 dp. `float` round-trips that precision for any reachable balance, and `PortfolioView.cash_balance` already rounds to cents for output. If cents-only cash is a hard requirement, round against the user instead: `ROUND_UP` (ceiling) for buys and `ROUND_DOWN` for sells. That stops value creation but still changes total value on a trade. Add a test asserting that `total_value` before and after a trade at an unchanged price is equal.
-
-### WR-02: The same-origin guard can be bypassed by DNS rebinding
-
-**File:** `backend/app/api/deps.py:57-61`
-**Issue:** `require_same_origin` accepts any request whose `Origin` netloc equals the request's own `Host` header. Under DNS rebinding, an attacker page at `http://evil.example:8000` re-resolves `evil.example` to `127.0.0.1`. The browser then sends `Origin: http://evil.example:8000` and `Host: evil.example:8000` to the local app. The two match, so the guard passes, and the page can trade, reset and later spend OpenAI credit via chat. Because it is now same-origin, it can also read every GET response. The probe confirmed it: `POST /api/portfolio/reset` with that Origin/Host pair returned **200**. Decision D-01 says the guard exists to stop "any web page open in the user's browser" from trading or resetting, and this is the standard bypass for that threat model on localhost services. Chromium's Local Network Access protections reduce the risk on that browser, but Firefox and Safari do not.
-
-**Fix:** Validate `Host` against an allowlist of loopback names, not against itself. Applying it app-wide also protects the GET routes and SSE:
-
+or make the guard in `apply_trade` reject everything `TradeRequest` rejects, so the docstring's claim holds:
 ```python
-from starlette.middleware.trustedhost import TrustedHostMiddleware
-
-app.add_middleware(
-    TrustedHostMiddleware,
-    allowed_hosts=["localhost", "127.0.0.1", "[::1]", *extra_hosts_from_env],
-)
+    if not quantity.is_finite() or quantity <= 0 or quantity != quantity.quantize(Q4):
+        raise TradeRejected("Invalid quantity")
+    if quantity > MAX_QUANTITY:
+        raise TradeRejected("Insufficient cash" if side == "buy" else "Insufficient shares")
 ```
-
-In `require_same_origin`, keep the Origin check, but compare against the allowlisted host set rather than the raw `Host` header. Add a test where Origin and Host both name a foreign domain and the request gets a 4xx.
+Check `is_finite()` first so the NaN comparison never runs. Add service tests for 0, -1, NaN and 5-decimal quantities.
 
 ## Info
 
-### IN-01: A failure after commit returns 500 for a write that succeeded
+### IN-01: The cap keeps the arithmetic inside the Decimal context only if the fill price is bounded, and nothing bounds it
 
-**File:** `backend/app/services/portfolio.py:188-189`, `259-260`, `267-269`, `210-211`
-**Issue:** `trade`, `add_to_watchlist`, `remove_from_watchlist` and `reset` commit their transaction and then call `_sync_priced_tickers()`. If that sync raises (a SQLite read error inside `priced_tickers`, or a source error), the route returns 500 even though the trade or change is already committed. A client or the Phase 3 chat loop that treats the 500 as a failure and retries would execute the trade twice. This is unlikely in this stack, but the failure is silent and duplicates money movement.
-**Fix:** Wrap the post-commit sync in `try/except Exception: log.exception(...)` and return the committed result. The next mutation or restart re-syncs the priced set.
+**File:** `backend/app/services/trading.py:23-27`, `trading.py:91`
+**Issue:** The comment says the cap "keeps quantity × fill inside Decimal's default 28-digit context: 1e9 × $1,000,000.00 needs 18 digits". That holds only while `fill` stays below about $1e16. `Portfolio.trade` (`portfolio.py:187-189`) requires `fill` to be finite and positive, with no upper limit. A probe confirms that `Decimal(10**9) * Decimal(str(round(1e17, 2)))` followed by `.quantize(CENT)` raises `InvalidOperation`. Neither the simulator nor Massive can realistically produce such a price, so this is not reachable today. Still, the comment states a guarantee the code does not enforce.
+**Fix:** Either reword the comment to state the assumption ("assumes fills below ~$1e16; real and simulated prices are far below that"), or reject an absurd fill in `Portfolio.trade` next to the existing `fill <= 0` check.
 
-### IN-02: `transaction()` can hide the original error behind a failed ROLLBACK
+### IN-02: The oversize rejection reuses the insufficient-funds messages, and one test pins them in a state where they are false
 
-**File:** `backend/app/database/__init__.py:71-76`
-**Issue:** Some SQLite errors (SQLITE_FULL, IOERR, NOMEM, some BUSY cases) roll the transaction back automatically. The explicit `conn.execute("ROLLBACK")` then raises `cannot rollback - no transaction is active`, which replaces the real error. The real error survives only as `__context__`.
-**Fix:** `if conn.in_transaction: conn.execute("ROLLBACK")`. Alternatively, wrap the ROLLBACK in `contextlib.suppress(sqlite3.Error)` and re-raise the original.
+**File:** `backend/app/services/trading.py:77-78`, `backend/tests/services/test_trading.py:210-215`
+**Issue:**
+- In every reachable account state the reused messages are true. Fills are at least $0.01, so more than 1e9 shares cost more than $10M, and holdings stay far below 1e9.
+- `test_quantity_one_step_above_the_cap_is_rejected_even_with_cash` sets cash to $1e12 and buys 1000000000.0001 shares at $0.01, which costs about $10M. It asserts "Insufficient cash". This pins a message that is factually wrong in the test's own setup.
+- PLAN.md §8 classes an invalid quantity as a malformed-input error, not an insufficient-funds rejection.
 
-### IN-03: A fresh database has no history point until the first 60-second tick
-
-**File:** `backend/app/main.py:76`, `backend/app/database/__init__.py:107-108`
-**Issue:** `init_db` seeds cash and the watchlist but records no snapshot, and the recorder starts with `run_immediately=False`. On first launch, `GET /api/portfolio/history` returns `[]` for up to a minute. Reset records a starting snapshot "so the P&L chart has a starting point" (PLAN.md §8), but first launch does not.
-**Fix:** Record one snapshot when seeding a fresh database, as `_reset_unit` does, or start the recorder with `run_immediately=True`.
-
-### IN-04: `WatchlistAddRequest` accepts unknown fields; `TradeRequest` rejects them
-
-**File:** `backend/app/api/schemas.py:40-43`
-**Issue:** `POST /api/watchlist` with `{"ticker":"pypl","foo":1}` returns 200, while an extra key on a trade returns 422 (`test_malformed_trades_are_422[extra-key]`). The malformed-input rules are inconsistent.
-**Fix:** Add `model_config = ConfigDict(extra="forbid")` to `WatchlistAddRequest`.
-
-### IN-05: The `InvalidTickerError` handler is called "defensive" but is load-bearing
-
-**File:** `backend/app/api/errors.py:58`, `backend/app/api/watchlist.py:46-47`
-**Issue:** The comment `# raised outside Pydantic; defensive` suggests the handler could be dropped. `DELETE /api/watchlist/{ticker}` validates with `normalize_ticker` outside Pydantic, though, so this handler is the only thing that turns a bad path ticker into 422 instead of 500.
-**Fix:** Reword the comment to say the DELETE route relies on it. Alternatively, validate the path parameter with `Annotated[str, AfterValidator(normalize_ticker)]` so that Pydantic owns it.
-
-### IN-06: Unhandled exceptions are logged twice
-
-**File:** `backend/app/api/errors.py:70-73`
-**Issue:** A handler registered for `Exception` runs inside Starlette's `ServerErrorMiddleware`, which re-raises after sending the response so the server can log it. `log.exception("Unhandled error")` plus uvicorn's own "Exception in ASGI application" produce two tracebacks per failure.
-**Fix:** Drop the `log.exception` call and rely on the server log, or keep it and accept the duplicate deliberately.
-
-### IN-07: Impossible-state guard: zero average cost in valuation
-
-**File:** `backend/app/services/valuation.py:77`
-**Category:** necessity
-**Issue:** `... / avg_cost * 100) if avg_cost else None` guards against `avg_cost == 0`. Only `apply_trade` writes positions (`trading.py:97-103`), and it stores a weighted mean of fills. `Portfolio.trade` rejects any fill `<= 0` (`portfolio.py:185`), so a stored average cost of zero should not be reachable from app code. Calling this impossible rests on future callers of `apply_trade` going through `Portfolio.trade`, so it is Info.
-**Fix:** Optional: keep the guard and note the invariant in a comment, or assert `avg_cost > 0` in `apply_trade`, where the invariant is established.
-
-### IN-08: Timing-margin tests that may flake on a loaded CI runner
-
-**File:** `backend/tests/tasks/test_periodic.py:46-54`, `backend/tests/test_app.py:148-153`
-**Issue:** `test_waits_one_interval_first_unless_run_immediately` asserts zero calls after `sleep(0.02)` against a 0.05 s interval, a 30 ms margin. `test_snapshots_are_recorded_every_interval` expects at least two worker-thread DB snapshots within 0.3 s. Both depend on scheduler latency.
-**Fix:** Widen the margins (for example a 0.5 s interval with an assert at 0.1 s), or poll with a deadline as `wait_for_calls` already does.
+The 01-08 plan chose this wording on purpose, so this is a clarity point, not a defect.
+**Fix:** Optionally use a specific message, such as `TradeRejected(f"Quantity exceeds the maximum of {MAX_QUANTITY:,}")`, and update the two service tests and the Portfolio test to match. Otherwise, add a comment to the test saying the message is a deliberate simplification.
 
 ---
 
-_Reviewed: 2026-12-15T16:00:00Z_
+_Reviewed: 2026-12-15T18:00:00Z_
 _Reviewer: Claude (gsd-code-reviewer)_
 _Depth: standard_
