@@ -1,8 +1,8 @@
-# Phase 02 — UI Review
+# Phase 02 — UI Review (re-audit after gap round 02-11..02-14)
 
 **Audited:** 2026-12-15
-**Baseline:** 02-UI-SPEC.md (approved design contract)
-**Screenshots:** not captured. No dev server answered on localhost:3000, 5173, 8080 or 8000, and binding a port may be blocked in this sandbox. Every finding below comes from reading the code. Nothing was verified visually, and the layout findings are inferences from the CSS.
+**Baseline:** 02-UI-SPEC.md (approved, amended by 02-14)
+**Screenshots:** not captured. No dev server answered on localhost:3000, 5173, 8080 or 8000. This is a code-only audit, and layout findings are inferences from the CSS.
 **Interaction captures:** off (workflow.ui_interaction_capture is false). Interaction findings are code-derived.
 
 ---
@@ -11,127 +11,119 @@
 
 | Pillar | Score | Key Finding |
 |--------|-------|-------------|
-| 1. Copywriting | 3/4 | Nearly every contract string is present verbatim. Load-error sentences render as 20px headings, and the optional "Delayed" state is absent. |
-| 2. Visuals | 3/4 | Focal order and primitives follow the spec. Heatmap tiles can't be reached by keyboard, the main-chart "Live" dot stays green when offline, and the selected-row glow on `<tr>` is unlikely to render. |
-| 3. Color | 3/4 | Accent is confined to its reserved uses and tokens are single-sourced. The chart caption dot ignores connection state, and 60/30/10 was not verified visually. |
-| 4. Typography | 4/4 | Exactly four sizes (`text-xs`, `text-sm`, `text-xl`, `text-[28px]`), and the only weight class used is `font-semibold` (19 uses). No stray weights. |
-| 5. Spacing | 3/4 | Seven 14px skeleton bars were left in despite the checker flag, plus several off-scale 6px/2px values. The header wrap breakpoint (md) disagrees with the spec. |
-| 6. Experience Design | 3/4 | Loading, empty, error and partial states are covered, but the header likely overflows at 768–~950px, tiles aren't keyboard-operable, and only prices dim when offline. |
+| 1. Copywriting | 3/4 | Contract strings are present. Load-error sentences still render as headings, and the chart caption says "Live" even when offline. |
+| 2. Visuals | 3/4 | Focal order and icon labels are fine. Heatmap tiles are still mouse-only, and `glow-selected` on a `<tr>` is unlikely to paint. |
+| 3. Color | 3/4 | Accent is confined to its reserved uses. The green "Live" dot ignores connection state. |
+| 4. Typography | 4/4 | Four sizes only (xs, sm, xl, 28px), one weight class (`font-semibold`). |
+| 5. Spacing | 3/4 | Seven 14px skeleton bars remain, plus 6px and 2px off-scale values. The header wraps at the wrong breakpoint. |
+| 6. Experience Design | 3/4 | State coverage is strong and the gap round fixed the watchlist select and flash issues. Tablet header overflow, heatmap keyboard access and partial offline dimming remain. |
 
 **Overall: 19/24**
 
 ---
 
+## Gap-round check against the earlier review
+
+Fixed or improved by 02-11..02-14:
+- Watchlist rows are now a plain container with a real `<button aria-pressed>` for selection (`WatchlistRow.tsx`) and a sibling remove button, so keyboard and screen-reader use is sound.
+- Removing a selected ticker hands the selection to the neighbouring row.
+- The main-chart price is keyed by ticker, so switching selection no longer flashes.
+- Header and `FlashPrice` leave their skeletons once the stream delivers any event, including an empty one.
+- The P&L line-break rule is now age-aware, with isolated-point dots.
+- The positions P&L is self-consistent with the browser derivation.
+
+Still open, re-verified in the code (the earlier findings 1-9 were not touched by the gap round):
+
+| Earlier finding | Status | Evidence |
+|---|---|---|
+| Header wraps at `md` instead of the spec's 768–1023px | OPEN | `Header.tsx:87` (`md:h-16 md:flex-nowrap`) |
+| Heatmap tiles mouse-only | OPEN | `Heatmap.tsx:233-234` (`cursor: pointer`, `onClick`, no tabIndex, role or key handler) |
+| Chart caption dot always green, "Live" always shown | OPEN | `MainChart.tsx:292-294` |
+| Only `FlashPrice` dims offline | OPEN | `opacity-60` only at `FlashPrice.tsx:74` |
+| Error sentences rendered as headings | OPEN | `heading={LOAD_ERROR}` in 4 panels (`PositionsTable.tsx:127`, `Heatmap.tsx:74`, `PnlChart.tsx:144`, `WatchlistPanel.tsx:100`) |
+| `h-3.5` skeletons | OPEN | 8 hits: `PositionsTable.tsx:44-48`, `WatchlistPanel.tsx:40,44`, `FlashPrice.tsx:66` |
+| `glow-selected` on `<tr>` | OPEN | `PositionsTable.tsx:80`, a box-shadow on a table row |
+| Buy/Sell label width shift | OPEN | `TradeBar.tsx:165` ("Buying…") with no min-width |
+| Positions skeleton has 5 cells for 6 columns | OPEN | `PositionsTable.tsx:44-48` |
+
+---
+
 ## Top 3 Priority Fixes
 
-1. **Header does not wrap at 768–1023px (WARNING, probable BLOCKER on tablet)** — `features/header/Header.tsx:87` only switches to two rows below `md` (768px). The spec wraps at 768–1023px. Brand, three stats (the 28px total, cash, P&L with %), a 148px pill and the Reset button need roughly 900–950px on one row. Between 768px and about 950px the stats group will clip or squeeze, and it holds the app's focal number. Fix: move the wrap breakpoint from `md:` to `lg:` (`lg:h-16 lg:flex-nowrap lg:py-0`, `lg:order-none lg:w-auto`), then check at 768px and 1024px.
-2. **Heatmap tiles are mouse-only (WARNING)** — `features/heatmap/Heatmap.tsx:~239`. Each tile is an SVG `<g onClick>` with no `tabIndex`, `role="button"` or key handler, so keyboard and screen-reader users can't select a holding from the map. The positions table is a fallback, but the spec says tile click selects. Fix: add `role="button"`, `tabIndex={0}`, `aria-label` (ticker and signed %), `aria-pressed`, and an Enter/Space handler, with a focus ring.
-3. **Connection state is only partly reflected in the chart panels (WARNING)** — the main chart caption dot (`features/chart/MainChart.tsx:289`) is always `bg-up` and always reads "Live · since page load", even when the pill says "Offline · retrying". Only `FlashPrice` dims to 60% (`components/FlashPrice.tsx:74`). Sparklines, change chips and chart lines stay at full strength, so stale data looks live. Fix: drive the caption dot and text from `useConnStatus()` (warn or down dot, "Paused" or "Reconnecting…"), and apply the 60% dim to the change chips and sparklines too.
+1. **Header does not wrap at 768–1023px (WARNING, probable tablet layout break)** — `Header.tsx:87` flips to one row at `md` (768px). The brand, three stats (28px total, cash, P&L), the 148px status pill and Reset need about 900–950px, so the focal number is squeezed or clipped on tablets. Move the breakpoint to `lg:` (`lg:h-16 lg:flex-nowrap lg:py-0`, `lg:order-none lg:w-auto`) and check at 768px and 1024px.
+2. **Heatmap tiles are not keyboard-operable (WARNING)** — `Heatmap.tsx:233`. Add `role="button"`, `tabIndex={0}`, an `aria-label` with ticker and signed %, `aria-pressed`, an Enter/Space handler and a focus ring.
+3. **Offline state is only partly reflected (WARNING)** — the chart caption dot is always `bg-up` and always says "Live · since page load" (`MainChart.tsx:292`), and only `FlashPrice` dims. Drive the caption from `useConnStatus()` ("Paused" or "Reconnecting…", warn or down dot). Apply the 60% dim to change chips and sparklines too.
 
-Further fixes, in descending priority:
+Further fixes:
 
-4. **Error copy rendered as headings** — `PanelState` always renders `heading` as a 20px/600 `<h3>` (`components/Panel.tsx:~88`). The load-error strings ("Couldn't load your portfolio. Check that the server is running, then retry.") are passed as `heading`. In the 288px heatmap and P&L panels that is a long, bold, multi-line block. Split into a short heading ("Couldn't load your portfolio") and a Body line.
-5. **Skeleton bars off the 4px grid** — `h-3.5` (14px) in `WatchlistPanel.tsx:47,51`, `PositionsTable.tsx:44-48` and `FlashPrice.tsx:66`. The spec checker flagged this and said to use 12px or 16px. Change to `h-3` or `h-4`.
-6. **Selected-row glow on positions `<tr>`** — `PositionsTable.tsx:~76` applies `glow-selected` (a `box-shadow`) to a `<tr>` in a `border-collapse` table. Browsers generally don't paint box-shadow there, so the glow is likely missing. Only the 2px bar and `bg-raised` show. Put the glow on the first `<td>`, or use an inset `box-shadow` on cells.
-7. **Buy/Sell label width shift** — "Buy AAPL" becomes "Buying…" with no fixed width (`TradeBar.tsx`, `Button.tsx`), against the spec rule "width does not change". It also pushes the `flex-1` message area. Add a `min-w` sized to the longest label.
-8. **Positions skeleton has 5 cells for 6 columns** (`PositionsTable.tsx:42-50`). Match the real column structure.
-9. **Optional "Delayed" stale-stream state** (spec Open Decision 9) was not adopted. It is acceptable, but record the decision.
+4. Split load-error copy into a short heading and a Body sentence in `PanelState` callers (4 panels). Today the long sentence renders as a 20px bold block.
+5. Replace `h-3.5` with `h-3` or `h-4` (8 places), and give the positions skeleton 6 cells.
+6. Put `glow-selected` on the first `<td>` (or use inset shadows on cells) in `PositionsTable.tsx:80`.
+7. Add a `min-w` to Buy and Sell so "Buying…" and "Selling…" do not shift the bar (`TradeBar.tsx`, `Button.tsx`).
+8. Off-scale values: `gap-1.5` (`TradeBar.tsx:188`), `size-1.5` (`MainChart.tsx:292`), `gap-0.5` (`Header.tsx:88`). Use 8px or 4px values.
+9. Record the decision on the optional "Delayed" stale-stream state (spec Open Decision 9). It is not implemented.
 
 ---
 
 ## Detailed Findings
 
 ### Pillar 1: Copywriting (3/4)
-
-Verified by grep, with one hit each for the major contract strings: "Keep my account", "Awaiting price", "History builds every minute.", "Not shown, awaiting price:", "Collecting live prices…", "Nothing selected", "Awaiting first price for {T}", "Your watchlist is empty", "No positions yet", "Nothing to map yet", "Couldn't remove…", "Couldn't reach…" (`NETWORK_ERROR`), "Reset failed…", "Account reset to $10,000" (`ResetDialog.tsx`), and "Holdings map" / "Portfolio value" titles. The remove tooltip "You hold AAPL, so its price keeps streaming." is present (`WatchlistRow.tsx`, `title`). Buy/Sell labels interpolate the ticker with "Buying…" / "Selling…" in flight. Watchlist "Add ticker" has `aria-label="Add ticker to watchlist"` and "Adding…". Server `detail` is shown verbatim. No generic "Submit/OK/Cancel" labels.
+Contract strings are present, including "Keep my account", "Awaiting price", "Nothing to map yet", "Your watchlist is empty", the buy and sell in-flight labels, and `role="alert"` errors that show the server `detail` verbatim. There are no generic "Submit", "OK" or "Click Here" labels.
 
 Deviations:
-- The load-error sentences are passed as `heading` to `PanelState` (`WatchlistPanel.tsx:~87`, `Heatmap.tsx:~66`, `PositionsTable.tsx:~110`, `PnlChart.tsx:~139`) and render at Heading size. The spec's Typography table reserves Heading for "empty-state heading"; the error sentence is meant to be prose.
-- "Delayed" is not implemented (0 grep hits). Permitted as a planner decision, but the stale-stream case then has no distinct copy.
-- The main chart caption says "Live · since page load" unconditionally (`MainChart.tsx:~292`), which is false while the pill reads Offline.
+- The load-error sentence is passed as `heading` to `PanelState` in four panels, and the spec reserves Heading size for empty-state headings.
+- `MainChart.tsx:294` shows "Live · since page load" unconditionally, which is untrue while the pill reads "Offline · retrying".
+- "Delayed" has no copy, so a stale-but-connected stream has no distinct wording.
 
 ### Pillar 2: Visuals (3/4)
-
-Positives: the focal order is honored. Only the header total uses Display 28 (`Header.tsx:98`). The main chart is the only blue gradient. Buy/Sell are the only green and red filled blocks. Every icon-only control goes through `IconButton`, which requires `aria-label` at the type level. The remove X and toast dismiss are labeled. Signed values carry glyphs (`withGlyph`, `ChangeChip`), and the status pill carries text, which satisfies the CVD rule.
+Positives: only the header total uses Display 28. Icon-only controls go through `IconButton`, which requires an `aria-label`. Signed values carry glyphs, and the status pill carries text, which covers color-blind users. The watchlist select button has a `focus-visible` glow.
 
 Issues:
-- Heatmap tile `<g>` has click only, with no focus or keyboard path (see fix 2).
-- `glow-selected` on `<tr>` probably doesn't paint (fix 6). The accent bar sits in a `relative` `<td>`, which is OK in modern browsers.
-- Layout math at 1440x900: the header and main padding leave about 804px, and the center column content is about 960px (344+64+288+216 plus gutters). The positions panel sits below the fold and needs inner scroll. The spec accepts internal scroll, but the supporting-detail panels are hidden on first paint at the most common laptop height.
-- `WarmingState` fakes a dashed midline by forcing a `bg-panel px-2` onto every child via `[&>*]:bg-panel` (`MainChart.tsx:130`). It is fragile, because adding a child, such as a button, inherits the background.
+- Heatmap tiles have a click only, with no focus path.
+- `glow-selected` on a `<tr>` probably does not paint. The accent bar and `bg-raised` still show.
+- At 1440x900 the positions panel likely sits below the fold and scrolls internally. The spec allows this, but the detail panel is hidden on first paint (inferred, not seen).
+- `WarmingState` fakes a dashed midline with `[&>*]:bg-panel` (`MainChart.tsx:~130`). Any added child inherits the background, so it is fragile.
 
 ### Pillar 3: Color (3/4)
-
-Class usage counts (non-test sources):
-- Accent: `bg-accent` x3 (header brand dot `Header.tsx:91`, watchlist selected bar `WatchlistRow.tsx:113`, positions selected bar `PositionsTable.tsx:85`), plus the heatmap selected outline (`Heatmap.tsx:259`) and the `highlight-accent` glow. All fall under the spec's reserved list. No accent on buttons, links, rings or numbers.
-- Primary: `text-primary` only on the `text` Button variant (Retry), `border-primary` on focused inputs, and the chart line and gradient via `CHART_INK.primary`. Matches the spec.
-- Submit purple: a fill only, with white text (`Button.tsx`). No purple text or lines.
-- Hardcoded colors outside `globals.css`: only `#ffffff` and `rgb(255 255 255 / 0.4)` in the heatmap SVG (`Heatmap.tsx`), both spec-declared.
-- All tokens live in `@theme` in `globals.css`, and `glow-focus` and `flash` keyframes reuse the spec's rgb values.
-
-Deviations:
-- The main chart caption dot is `bg-up` regardless of connection state (`MainChart.tsx:289`). The spec reserves the up color for the "Live" status, so showing it while offline is a semantic misuse.
-- 60/30/10 distribution was not verified visually (no screenshots). The token usage suggests it is correct.
-- `text-ink-faint` is used only on placeholders (2 hits), as the spec allows.
+- Accent (`bg-accent`) appears three times: the header brand dot, the watchlist selected bar and the positions selected bar. It also appears on the heatmap selection outline and the `highlight-accent` glow. All of these are on the spec's reserved list.
+- `text-primary` is used only on the text Button variant, `border-primary` on focused inputs, and the chart ink. Purple is a fill only.
+- The only hardcoded colors outside `globals.css` are `#ffffff` and `rgb(255 255 255 / 0.4)` in the heatmap SVG, both declared in the spec.
+- Deviation: the green "Live" dot (`MainChart.tsx:292`) shows while offline, which misuses the up color. The 60/30/10 split could not be checked visually.
 
 ### Pillar 4: Typography (4/4)
-
-- Sizes: `text-xs` x18, `text-sm` x12, `text-xl` x8, `text-[28px]` x1 (header total only). That is exactly the four sizes in the contract. Heatmap SVG text uses `fontSize={12}`, which matches Label.
-- Weights: `font-semibold` x19, with the default 400 elsewhere. No 500 or 700.
-- Tabular numerals (`tabular-nums`) appear on the header stats, change chips, table cells and chart axes. Geist Sans and Mono are loaded through the `geist` package, not `next/font/google`. Tickers use `font-mono font-semibold`.
-- Line heights are explicit and on the 4px grid, except `leading-[1.5]` for prose, which the spec specifies.
-- Minor: the pill and chips use `text-xs` for state labels, which is within the spec.
+`text-xs`, `text-sm`, `text-xl` and `text-[28px]` are the only sizes. `font-semibold` is the only weight class, and everything else is 400. `tabular-nums` is applied to every figure, and tickers use `font-mono font-semibold`. No stray sizes or weights were found.
 
 ### Pillar 5: Spacing (3/4)
-
-Most-used spacing classes: `gap-2` x20, `px-3` x13, `px-4` x6, `py-2` x3, `p-4` x3, `gap-4` x3, `gap-3` x3, `p-6` x2. The scale is mostly 4/8/12/16/24/32. Arbitrary sizes (`h-[344px]`, `h-[288px]`, `max-h-[320px]`, `min-h-[216px]`, `w-[400px]`, `w-[120px]`) match the spec's fixed heights.
+The scale is mostly 4/8/12/16/24/32, and the fixed panel heights match the spec.
 
 Deviations:
-- `h-3.5` (14px) in 7 places (fix 5), which the spec checker explicitly told the builder to avoid.
-- Off-scale values: `gap-1.5` (6px, `TradeBar.tsx:188`), `size-1.5` (6px dot, `MainChart.tsx:289`), `gap-0.5` (2px, `Header.tsx:88`), `h-5 w-20` skeletons are fine (20/80). `StatusDot` `min-w-[148px]` is arbitrary. The spec only asks for "fixed min-width sized for its longest label".
-- The header wrap breakpoint (`md:`) differs from the spec's 768–1023px wrap range (fix 1).
-- `px-1` inside the price and change cells (4px) pads inside the flash target. It is on-scale but not in the spec.
-- The trade bar is a fixed `h-16` single row with no wrap. This is fine at the spec's tablet range but would clip below about 600px (not designed for).
+- `h-3.5` (14px) skeletons in 8 places, which the spec checker had already flagged.
+- 6px and 2px values at `TradeBar.tsx:188`, `MainChart.tsx:292` and `Header.tsx:88`.
+- The header wrap breakpoint (see fix 1).
+- The trade bar is a fixed single row at `h-16`, so it will clip below about 600px. This is outside the designed range.
 
 ### Pillar 6: Experience Design (3/4)
-
-State coverage (non-test sources):
-- Loading: skeletons for header stats, watchlist (10 rows), positions (3 rows), heatmap, P&L and main chart (300ms skeleton, then warming). Trade, Add and Reset use in-button spinners (`loading` plus `loadingLabel`), with `inFlight` refs preventing double submits.
-- Empty: all six empty states from the contract are implemented (watchlist, positions, heatmap, P&L short history, main chart x3 reasons).
-- Error: `Retry` actions on the portfolio, watchlist and history panels. Trade, add and remove errors render inline with `role="alert"`. The reset failure stays in the dialog.
-- Partial: null price renders `—` and "Awaiting price". The heatmap lists awaiting tickers. The header total shows `—`.
-- Destructive: only Reset has a confirmation, with initial focus on "Keep my account", Esc blocked while busy, and focus return. Trades don't confirm and there is no Enter-to-submit, as specified.
-- Motion: reduced-motion overrides in `globals.css` keep the flash color and drop fades. Live regions are limited to the pill, toasts and alerts.
-- Interaction: watchlist rows are `role="button"` with Enter/Space, and the positions ticker is a real button.
+State coverage is good:
+- Loading: skeletons on every panel, in-button spinners, and `inFlight` guards against double submits.
+- Empty: all six contract states.
+- Error: Retry actions, and inline `role="alert"` errors.
+- Partial: null prices show `—`, and the heatmap lists tickers awaiting a price.
+- Destructive: the reset dialog is the only confirmation. It starts with focus on "Keep my account", blocks Esc while busy, and returns focus.
+- Motion: reduced-motion overrides are in place.
 
 Deviations:
-- Tablet header overflow (fix 1).
-- Heatmap tiles not keyboard-operable (fix 2).
-- Reconnect dimming covers `FlashPrice` only (fix 3).
-- Button width shifts on the in-flight label (fix 7).
-- Toasts: `role="status"` on every toast plus a fixed container. The max-3 and 4s auto-dismiss logic lives in `toastStore` and was not re-checked here.
-- No visual verification of the flash restart, reconnect recovery or tablet layouts was possible without a running app.
+- Tablet header overflow.
+- Heatmap tiles are not operable by keyboard.
+- Offline dimming covers only `FlashPrice`, so stale sparklines and chips look live.
+- The Buy and Sell label width shifts while a trade is in flight.
+- Flash restart, reconnect recovery and tablet layouts were not verified visually.
 
 ---
 
 ## Registry Safety
-
-Skipped. `components.json` does not exist and the UI-SPEC lists no third-party registries (shadcn not initialized).
-
----
+Skipped. `components.json` does not exist, and the spec lists no third-party registries.
 
 ## Files Audited
-
-- `/Users/aaroncayabyab/github/finally/.planning/phases/02-trading-workstation-ui/02-UI-SPEC.md`
-- `/Users/aaroncayabyab/github/finally/frontend/app/globals.css`, `app/layout.tsx`
-- `/Users/aaroncayabyab/github/finally/frontend/features/Workstation.tsx`
-- `/Users/aaroncayabyab/github/finally/frontend/features/header/Header.tsx`
-- `/Users/aaroncayabyab/github/finally/frontend/features/watchlist/WatchlistPanel.tsx`, `WatchlistRow.tsx`, `AddTickerForm.tsx`
-- `/Users/aaroncayabyab/github/finally/frontend/features/chart/MainChart.tsx`
-- `/Users/aaroncayabyab/github/finally/frontend/features/trade/TradeBar.tsx`
-- `/Users/aaroncayabyab/github/finally/frontend/features/heatmap/Heatmap.tsx`
-- `/Users/aaroncayabyab/github/finally/frontend/features/pnl/PnlChart.tsx` (lines 150-253 plus grep)
-- `/Users/aaroncayabyab/github/finally/frontend/features/positions/PositionsTable.tsx`
-- `/Users/aaroncayabyab/github/finally/frontend/features/reset/ResetDialog.tsx`
-- `/Users/aaroncayabyab/github/finally/frontend/components/` (Button, Input, Panel, Dialog, Toaster, StatusDot, ChangeChip, Skeleton, Sparkline)
-- The 02-0x SUMMARY and PLAN files were not read line by line. The audit is against the UI-SPEC and the shipped code.
+- `.planning/phases/02-trading-workstation-ui/02-UI-SPEC.md`, the prior `02-UI-REVIEW.md`, and the 02-11..02-14 SUMMARY files. The 02-01..02-10 SUMMARY and PLAN files were not read line by line.
+- `frontend/features/header/Header.tsx`, `watchlist/WatchlistRow.tsx`, `watchlist/WatchlistPanel.tsx`, `chart/MainChart.tsx`, `trade/TradeBar.tsx`, `heatmap/Heatmap.tsx`, `pnl/PnlChart.tsx`, `positions/PositionsTable.tsx`
+- `frontend/components/FlashPrice.tsx`, `frontend/app/globals.css`
