@@ -213,11 +213,15 @@ describe("MainChart", () => {
     act(() => {
       marketStore.setState({ series: { AAPL: points(191, 192.5, 193) } });
     });
-    expect(screen.getByRole("img")).toHaveAccessibleName("AAPL price since page load, last $192.50");
+    expect(screen.getByRole("img")).toHaveAccessibleName(
+      "AAPL price since page load, last $192.50",
+    );
 
     act(() => {
       vi.advanceTimersByTime(MAIN_CHART_THROTTLE_MS);
     });
-    expect(screen.getByRole("img")).toHaveAccessibleName("AAPL price since page load, last $193.00");
+    expect(screen.getByRole("img")).toHaveAccessibleName(
+      "AAPL price since page load, last $193.00",
+    );
   });
 });

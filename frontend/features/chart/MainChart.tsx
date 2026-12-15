@@ -49,7 +49,11 @@ export const AXIS_TICK = { fontSize: 12, fill: CHART_INK.tick } as const;
 export const AXIS_LINE = { stroke: CHART_INK.axis, strokeWidth: 1 } as const;
 
 /** Hover crosshair: a vertical 1 px dashed line. */
-export const CROSSHAIR = { stroke: CHART_INK.axis, strokeWidth: 1, strokeDasharray: "3 3" } as const;
+export const CROSSHAIR = {
+  stroke: CHART_INK.axis,
+  strokeWidth: 1,
+  strokeDasharray: "3 3",
+} as const;
 
 /** Room around the plot so the active dot and its ring are never clipped. */
 export const PLOT_MARGIN = { top: 8, right: 0, bottom: 0, left: 0 } as const;
