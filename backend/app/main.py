@@ -8,12 +8,12 @@ import asyncio
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI
 
 from app.api import api_not_found, api_router
 from app.api.errors import install_error_handlers
 from app.database import init_db
-from app.market import MarketDataSource, PriceCache, create_market_data_source
+from app.market import PriceCache, create_market_data_source
 from app.market.stream import router as stream_router
 from app.services.portfolio import Portfolio
 from app.services.pricing import priced_tickers
@@ -45,12 +45,3 @@ def create_app(static_dir: Path | None = None) -> FastAPI:
 
 
 app = create_app()
-
-
-# Dependencies for route handlers
-def get_price_cache(request: Request) -> PriceCache:
-    return request.app.state.price_cache
-
-
-def get_market_source(request: Request) -> MarketDataSource:
-    return request.app.state.market_source
