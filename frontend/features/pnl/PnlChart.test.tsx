@@ -164,6 +164,20 @@ describe("PnlChart", () => {
     render(<PnlChart />);
 
     expect(panel()).toHaveAttribute("data-points", "4");
+    expect(panel()).toHaveAttribute("data-breaks", "1");
+  });
+
+  it("draws a 3-day, 500-point history without breaks", () => {
+    // GET /api/portfolio/history downsamples to 500 points evenly by time: about 8.7 minutes apart.
+    const span = 3 * 86_400_000;
+    const history = Array.from({ length: 500 }, (_, k) =>
+      snap(T0 - span + (span * k) / 499, 10_000 + k),
+    );
+    seed(history, cashOnly(10_500), T0 + 30_000);
+    render(<PnlChart />);
+
+    expect(panel()).toHaveAttribute("data-breaks", "0");
+    expect(panel()).toHaveAttribute("data-points", "501");
   });
 
   it("refetches history every HISTORY_REFRESH_MS and stops after unmount", async () => {
