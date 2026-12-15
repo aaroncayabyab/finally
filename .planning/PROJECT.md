@@ -103,6 +103,13 @@ Telling the AI "buy 10 NVDA" and watching the trade execute, the position appear
 | "Modern fintech" look overrides PLAN.md's "Bloomberg terminal" wording | User choice: a Robinhood/TradingView feel (spacious, rounded panels, smooth animation, glow accents) while keeping every PLAN.md panel and the color scheme | — Pending |
 | "Production ready" = robust error handling + full test coverage | User choice; packaging is built as in PLAN.md, cloud deploy excluded | — Pending |
 | Fix the four existing-code concerns as part of this project | User choice; small and best done before routes build on them | — Pending |
+| Flash on the displayed (rounded) price, never on first paint or reconnect | Raw-price changes can be invisible; deviates from PLAN.md §10 (MKT-02) | — Pending |
+| Skip the snapshot and return a null total when a held ticker has no price | PLAN.md is silent; avoids recording wrong values (SNAP-02) | — Pending |
+| Green Buy / red Sell; purple for other submit buttons | Trading convention; deviates from PLAN.md's purple submit buttons (PFUI-04) | — Pending |
+| AI guard rails: ≤10 trades and ≤10 watchlist changes per reply, one chat at a time | Not in PLAN.md; limits runaway or hallucinated actions (CHAT-08, CHAT-09) | — Pending |
+| Fill at the cached price rounded to cents | PLAN.md is silent; matches what the screen shows (PORT-05) | — Pending |
+| Pin LiteLLM to an exact version, install with a frozen lockfile | Research reports a malicious release (1.107.0) inside PLAN.md's `>=1.101.0` range; unverified, but pinning is safe either way | — Pending |
+| v1 extras: "AI did this" glow, gradients + glow; other research extras deferred to v2 | User choice | — Pending |
 
 ## Evolution
 
@@ -122,4 +129,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-12-14 after initialization*
+*Last updated: 2026-12-15 after requirements definition*
