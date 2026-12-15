@@ -4,13 +4,16 @@ Run with a single worker: the price cache and the data source live in this proce
     uv run uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 1
 """
 
+import asyncio
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 
+from app.api import api_router
 from app.database import init_db
 from app.market import MarketDataSource, PriceCache, create_market_data_source
 from app.market.stream import router as stream_router
+from app.services.portfolio import Portfolio
 from app.services.pricing import priced_tickers
 
 
@@ -19,9 +22,10 @@ async def lifespan(app: FastAPI):
     init_db()  # PLAN.md §7: before any background task starts
     cache = PriceCache()
     source = create_market_data_source(cache)
-    await source.start(priced_tickers())
+    await source.start(await asyncio.to_thread(priced_tickers))
     app.state.price_cache = cache
     app.state.market_source = source
+    app.state.portfolio = Portfolio(cache, source)  # its lock belongs to the running loop
     try:
         yield
     finally:
@@ -30,6 +34,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="FinAlly", lifespan=lifespan)
 app.include_router(stream_router)
+app.include_router(api_router)
 
 
 @app.get("/api/health")

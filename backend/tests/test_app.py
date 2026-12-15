@@ -77,3 +77,43 @@ async def test_sync_keeps_held_tickers_and_drops_the_rest(db_path):
     assert "AAPL" not in source.get_tickers() and source.cache.get("AAPL") is None
     assert "TSLA" in source.get_tickers()  # removed from the watchlist but still held
     await source.stop()
+
+
+async def test_buy_then_sell_round_trip_over_http(running_app):
+    source = running_app.state.market_source
+    await source.stop()  # freeze prices; stopping again at shutdown is safe
+    running_app.state.price_cache.update("AAPL", 190.126, 190.0)
+    transport = httpx.ASGITransport(app=running_app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        buy = await client.post(
+            "/api/portfolio/trade", json={"ticker": "AAPL", "side": "buy", "quantity": 10}
+        )
+        assert buy.status_code == 200
+        body = buy.json()
+        assert body["ticker"] == "AAPL"
+        assert body["side"] == "buy"
+        assert body["quantity"] == 10.0
+        assert body["price"] == 190.13  # the cent-rounded price SSE shows
+        assert body["cash_balance"] == 8098.7
+        assert body["executed_at"].endswith("Z")
+        with connect() as conn:
+            position = conn.execute(
+                "SELECT quantity, avg_cost FROM positions WHERE ticker = 'AAPL'"
+            ).fetchall()
+            trades = conn.execute("SELECT COUNT(*) FROM trades").fetchone()[0]
+            cash = conn.execute("SELECT cash_balance FROM users_profile").fetchone()[0]
+        assert [tuple(r) for r in position] == [(10.0, 190.13)]
+        assert trades == 1
+        assert cash == 8098.7
+
+        sell = await client.post(
+            "/api/portfolio/trade", json={"ticker": "AAPL", "side": "sell", "quantity": 10}
+        )
+        assert sell.status_code == 200
+        assert sell.json()["cash_balance"] == 10000.0
+        with connect() as conn:
+            positions = conn.execute("SELECT COUNT(*) FROM positions").fetchone()[0]
+            trades = conn.execute("SELECT COUNT(*) FROM trades").fetchone()[0]
+        assert positions == 0
+        assert trades == 2
+    assert "AAPL" in source.get_tickers()  # still watched, so still priced

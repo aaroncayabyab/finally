@@ -6,7 +6,7 @@ The database lives at /app/db/finally.db in Docker (the finally-data volume) and
 
 import sqlite3
 from collections.abc import Iterator
-from contextlib import closing, contextmanager
+from contextlib import AbstractContextManager, closing, contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -40,6 +40,32 @@ def connect(db_path: Path | None = None) -> Iterator[sqlite3.Connection]:
         conn.row_factory = sqlite3.Row
         with conn:
             yield conn
+
+
+@contextmanager
+def transaction(
+    db_path: Path | None = None, *, immediate: bool = True
+) -> Iterator[sqlite3.Connection]:
+    """One explicit transaction, committed on success and rolled back on any error.
+
+    IMMEDIATE takes the write lock before the first read, so a read-check-write (a trade's
+    cash or share check) cannot interleave with another writer (PLAN.md §8). The connection
+    runs with isolation_level=None, so Python never issues an implicit BEGIN of its own.
+    """
+    with closing(sqlite3.connect(db_path or DB_PATH, isolation_level=None, timeout=5.0)) as conn:
+        conn.row_factory = sqlite3.Row
+        conn.execute("BEGIN IMMEDIATE" if immediate else "BEGIN")
+        try:
+            yield conn
+        except BaseException:
+            conn.execute("ROLLBACK")
+            raise
+        conn.execute("COMMIT")
+
+
+def read_transaction(db_path: Path | None = None) -> AbstractContextManager[sqlite3.Connection]:
+    """A deferred transaction: several SELECTs see one consistent WAL snapshot."""
+    return transaction(db_path, immediate=False)
 
 
 def init_db(db_path: Path | None = None) -> None:
