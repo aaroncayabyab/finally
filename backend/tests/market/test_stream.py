@@ -173,7 +173,7 @@ async def test_many_streams_share_one_serialization_per_version(monkeypatch):
     assert len(calls) <= 4  # one per distinct version, not one per client per version
 
 
-def test_current_event_reuses_the_string_until_the_cache_changes(monkeypatch):
+def test_current_event_reuses_the_string_until_the_cache_changes():
     from app.market import stream
 
     cache = PriceCache()
