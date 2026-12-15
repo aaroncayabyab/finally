@@ -87,7 +87,9 @@ describe("PnlChart", () => {
   });
 
   it("shows the history error with Retry when the first load failed", async () => {
-    const api = mockApi({ "GET /api/portfolio/history": { status: 200, body: { snapshots: [] } } });
+    const api = mockApi({
+      "GET /api/portfolio/history": { status: 200, body: { snapshots: [] } },
+    });
     seed(null, cashOnly(10_000));
     accountStore.setState({ history: { data: null, status: "error", error: "boom" } });
     render(<PnlChart />);
@@ -108,7 +110,7 @@ describe("PnlChart", () => {
     expect(screen.getByText("History builds every minute.")).toBeInTheDocument();
   });
 
-  it("shows History builds every minute. with no stored snapshot and draws from the first tick", () => {
+  it("shows the short-history caption with no stored snapshot, drawing from the first tick", () => {
     seed([], cashOnly(10_000));
     render(<PnlChart />);
 
@@ -154,7 +156,11 @@ describe("PnlChart", () => {
 
   it("counts only non-null points in data-points", () => {
     // 10 minutes between the first two snapshots: one null gap point, not counted.
-    seed([snap(T0, 10_000), snap(T0 + 600_000, 10_010), snap(T0 + 660_000, 10_020)], cashOnly(10_025), T0 + 700_000);
+    seed(
+      [snap(T0, 10_000), snap(T0 + 600_000, 10_010), snap(T0 + 660_000, 10_020)],
+      cashOnly(10_025),
+      T0 + 700_000,
+    );
     render(<PnlChart />);
 
     expect(panel()).toHaveAttribute("data-points", "4");
@@ -162,7 +168,9 @@ describe("PnlChart", () => {
 
   it("refetches history every HISTORY_REFRESH_MS and stops after unmount", async () => {
     vi.useFakeTimers();
-    const api = mockApi({ "GET /api/portfolio/history": { status: 200, body: { snapshots: THREE } } });
+    const api = mockApi({
+      "GET /api/portfolio/history": { status: 200, body: { snapshots: THREE } },
+    });
     seed(THREE, cashOnly(10_025));
     const { unmount } = render(<PnlChart />);
     const historyCalls = () => api.calls.filter((c) => c.path === "/api/portfolio/history").length;
