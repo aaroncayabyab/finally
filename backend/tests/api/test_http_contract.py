@@ -1,7 +1,14 @@
 # backend/tests/api/test_http_contract.py
-"""The HTTP contract shared by every route: one {"detail": str} error format (PLAN.md §8)."""
+"""The HTTP contract shared by every route: one {"detail": str} error format (PLAN.md §8),
+and same-origin static serving of the frontend build (locked Open Decision 7)."""
 
+import logging
+
+import httpx
 import pytest
+
+import app.main as app_main
+from app.main import create_app
 
 TRADE = "/api/portfolio/trade"
 HTML = {"Accept": "text/html"}
@@ -88,3 +95,95 @@ async def test_unexpected_error_is_a_generic_500(running_app, client, monkeypatc
     after = await client.get("/api/health")
     assert after.status_code == 200
     assert after.json() == {"status": "ok"}
+
+
+# --- static frontend serving (FOUND-05) ---
+
+
+@pytest.fixture
+def static_dir(tmp_path):
+    """A minimal frontend export next to a file that must never be served."""
+    directory = tmp_path / "static"
+    directory.mkdir()
+    (directory / "index.html").write_text("<!doctype html><title>FinAlly</title>")
+    (directory / "404.html").write_text("<!doctype html><title>Not found</title>")
+    (tmp_path / "secret.txt").write_text("[project] TOP-SECRET")
+    return directory
+
+
+def static_client(app) -> httpx.AsyncClient:
+    """Static files and health need no lifespan."""
+    transport = httpx.ASGITransport(app=app, raise_app_exceptions=False)
+    return httpx.AsyncClient(transport=transport, base_url="http://test")
+
+
+async def test_frontend_is_served_at_the_root(static_dir):
+    async with static_client(create_app(static_dir=static_dir)) as c:
+        resp = await c.get("/", headers=HTML)
+    assert resp.status_code == 200
+    assert resp.headers["content-type"].startswith("text/html")
+    assert "FinAlly" in resp.text
+
+
+async def test_api_routes_win_over_the_frontend(static_dir):
+    async with static_client(create_app(static_dir=static_dir)) as c:
+        health = await c.get("/api/health", headers=HTML)
+        unknown = await c.get("/api/nope", headers=HTML)
+    assert health.status_code == 200
+    assert health.json() == {"status": "ok"}
+    assert assert_json_detail(unknown, 404) == "Not Found"
+
+
+async def test_unknown_page_gets_the_html_fallback(static_dir):
+    async with static_client(create_app(static_dir=static_dir)) as c:
+        resp = await c.get("/some/page", headers=HTML)
+    assert resp.headers["content-type"].startswith("text/html")
+
+
+@pytest.mark.parametrize(
+    "path", ["/..%2fsecret.txt", "/..%2f..%2fpyproject.toml", "/%2e%2e/secret.txt"]
+)
+async def test_path_traversal_never_leaves_the_build(static_dir, path):
+    async with static_client(create_app(static_dir=static_dir)) as c:
+        resp = await c.get(path, headers=HTML)
+    assert "[project]" not in resp.text
+    assert "TOP-SECRET" not in resp.text
+
+
+async def test_without_index_the_app_serves_the_api_only(tmp_path):
+    async with static_client(create_app(static_dir=tmp_path)) as c:
+        root = await c.get("/", headers=HTML)
+        health = await c.get("/api/health")
+    assert assert_json_detail(root, 404) == "Not Found"
+    assert health.status_code == 200
+
+
+async def test_missing_configured_static_dir_does_not_raise(tmp_path, monkeypatch):
+    monkeypatch.setenv("FINALLY_STATIC_DIR", str(tmp_path / "missing"))
+    async with static_client(create_app()) as c:
+        root = await c.get("/", headers=HTML)
+    assert assert_json_detail(root, 404) == "Not Found"
+
+
+def test_frontend_choice_is_logged(tmp_path, static_dir, caplog):
+    caplog.set_level(logging.INFO, logger="app.main")
+    create_app(static_dir=tmp_path / "missing")
+    create_app(static_dir=static_dir)
+    messages = [r.getMessage() for r in caplog.records if r.name == "app.main"]
+    assert any(m.startswith("No frontend build") for m in messages)
+    assert any(m.startswith("Serving frontend from") for m in messages)
+
+
+# --- app logs reach stderr under uvicorn (RESEARCH Pitfall 9) ---
+
+
+def test_app_logger_has_one_info_handler(tmp_path):
+    create_app(static_dir=tmp_path)
+    logger = logging.getLogger("app")
+    assert len(logger.handlers) == 1
+    assert isinstance(logger.handlers[0], logging.StreamHandler)
+    assert logger.level == logging.INFO
+    assert logger.propagate  # pytest's caplog still captures
+
+    app_main.configure_logging()
+    assert len(logger.handlers) == 1
