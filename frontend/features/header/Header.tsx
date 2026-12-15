@@ -1,25 +1,83 @@
 // frontend/features/header/Header.tsx
 // The 64 px header (02-UI-SPEC "Header"): wordmark with the accent brand dot, the three account
-// stats and the live connection pill. Plan 02-07 replaces the stat skeletons with live values and
-// plan 02-10 adds the Reset button to the right-hand group. Below md it wraps to two rows: brand
-// and status on the first, the stats on the second.
+// stats and the live connection pill. The stats are the portfolio valued at live SSE prices in
+// the browser (UI-08, UI-04) and update in place with no animation. Plan 02-10 adds the Reset
+// button to the right-hand group. Below md it wraps to two rows: brand and status on the first,
+// the stats on the second.
 "use client";
+
+import type { ReactNode } from "react";
+import { useStore } from "zustand";
 
 import { Skeleton } from "@/components/Skeleton";
 import { StatusDot } from "@/components/StatusDot";
-import { useConnStatus } from "@/lib/market/marketStore";
+import { useLivePortfolio } from "@/hooks/useLivePortfolio";
+import { usePortfolioResource } from "@/lib/account/accountStore";
+import { cn } from "@/lib/cn";
+import {
+  DASH,
+  formatMoney,
+  formatSignedMoney,
+  formatSignedPct,
+  type Sign,
+  signOf,
+  withGlyph,
+} from "@/lib/format";
+import { marketStore, useConnStatus } from "@/lib/market/marketStore";
 
-function Stat({ label, skeletonClassName }: { label: string; skeletonClassName: string }) {
+const SIGN_INK: Record<Sign, string> = {
+  up: "text-up",
+  down: "text-down",
+  flat: "text-ink-muted",
+};
+
+/** What a stat shows: skeletons while loading, dashes when the portfolio failed to load. */
+type StatMode = "loading" | "unavailable" | "live";
+
+function Stat({
+  label,
+  mode,
+  skeletonClassName,
+  children,
+}: {
+  label: string;
+  mode: StatMode;
+  skeletonClassName: string;
+  children: ReactNode;
+}) {
   return (
     <div className="flex min-w-0 flex-col gap-1">
       <span className="text-xs leading-4 whitespace-nowrap text-ink-muted">{label}</span>
-      <Skeleton className={skeletonClassName} />
+      {mode === "loading" ? <Skeleton className={skeletonClassName} /> : children}
     </div>
   );
 }
 
+/** A muted em dash in place of a value that cannot be computed. */
+function Dash({ className }: { className?: string }) {
+  return <span className={cn("text-ink-muted", className)}>{DASH}</span>;
+}
+
 export function Header() {
   const status = useConnStatus();
+  const resource = usePortfolioResource();
+  const live = useLivePortfolio();
+  // The stats need both inputs of the valuation: the portfolio and the first SSE event.
+  const hasFirstTick = useStore(marketStore, (s) => s.firstTickAt !== null);
+
+  const mode: StatMode =
+    live !== null && hasFirstTick
+      ? "live"
+      : resource.status === "error" && resource.data === null
+        ? "unavailable" // the positions panel carries the error copy and Retry
+        : "loading";
+  const values = mode === "live" ? live : null;
+
+  const total = values?.totalValue ?? null;
+  const pnl = values?.unrealizedPnl ?? null;
+  const pnlSign = signOf(pnl);
+  const pctSign = signOf(values?.unrealizedPnlPct ?? null);
+
   return (
     <header className="flex min-h-16 shrink-0 flex-wrap items-center gap-x-8 gap-y-3 border-b border-border bg-panel px-4 py-3 md:h-16 md:flex-nowrap md:py-0">
       <h1 className="flex shrink-0 items-baseline gap-0.5 text-xl leading-7 font-semibold text-ink">
@@ -28,10 +86,47 @@ export function Header() {
         <span aria-hidden="true" className="size-2 rounded-full bg-accent" />
       </h1>
       <div className="order-last flex w-full items-center gap-8 md:order-none md:w-auto">
-        <Stat label="Portfolio value" skeletonClassName="h-7 w-[120px]" />
-        <Stat label="Cash" skeletonClassName="h-5 w-20" />
-        <Stat label="Unrealized P&L" skeletonClassName="h-5 w-20" />
+        <Stat label="Portfolio value" mode={mode} skeletonClassName="h-7 w-[120px]">
+          <span
+            data-testid="header-total"
+            className={cn(
+              "text-[28px] leading-9 font-semibold whitespace-nowrap tabular-nums",
+              total === null ? "text-ink-muted" : "text-ink",
+            )}
+          >
+            {formatMoney(total)}
+          </span>
+        </Stat>
+        <Stat label="Cash" mode={mode} skeletonClassName="h-5 w-20">
+          <span
+            data-testid="header-cash"
+            className="text-xl leading-7 font-semibold whitespace-nowrap text-ink tabular-nums"
+          >
+            {values ? formatMoney(values.cash) : <Dash />}
+          </span>
+        </Stat>
+        <Stat label="Unrealized P&L" mode={mode} skeletonClassName="h-5 w-20">
+          <span
+            data-testid="header-pnl"
+            className="flex items-baseline gap-2 whitespace-nowrap tabular-nums"
+          >
+            {pnl === null ? (
+              <Dash className="text-xl leading-7 font-semibold" />
+            ) : (
+              <>
+                <span className={cn("text-xl leading-7 font-semibold", SIGN_INK[pnlSign])}>
+                  {withGlyph(formatSignedMoney(pnl), pnlSign)}
+                </span>
+                {/* Total P&L over total cost basis (flagged assumption A2, plan 02-03). */}
+                <span className={cn("text-xs leading-4", SIGN_INK[pctSign])}>
+                  {withGlyph(formatSignedPct(values?.unrealizedPnlPct ?? null), pctSign)}
+                </span>
+              </>
+            )}
+          </span>
+        </Stat>
       </div>
+      {/* Right-aligned group: the status pill, then (plan 02-10) the Reset button. */}
       <div className="ml-auto flex shrink-0 items-center gap-4">
         <StatusDot status={status} />
       </div>
