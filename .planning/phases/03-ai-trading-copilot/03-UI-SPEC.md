@@ -1,7 +1,8 @@
 ---
 phase: "03"
 slug: "ai-trading-copilot"
-status: draft
+status: approved
+reviewed_at: "2026-12-15"
 shadcn_initialized: false
 preset: none
 created: "2026-12-15"
@@ -371,9 +372,11 @@ Phase 4 note: Playwright's default 1280×720 viewport is `xl`, so E2E runs again
 
 ## UI Considerations
 
-Applicable state considerations resolved: 24 covered, 3 backstop, 0 unresolved.
+Applicable state considerations resolved: 26 covered, 3 backstop, 8 dismissed, 0 unresolved.
 
-Surfaces probed: message list, receipts, composer, unavailable notice, docked panel and rail, drawer and header toggle, and the highlight on three panels. Empty and error copy lives in the Copywriting Contract, and the rows below refer to it.
+Surfaces probed: message list, receipts, composer, unavailable notice, docked panel and rail, drawer and header toggle, the highlight on three panels, and the hidden-panel toast. Empty and error copy lives in the Copywriting Contract, and the rows below refer to it.
+
+Probe run (post-verification, 2026-12-15): `ui-consideration-probe` engine over 7 elements (E1 message list, E2 receipts, E3 composer, E4 unavailable notice, E5 panel/rail/drawer, E6 glow, E7 hidden-panel toast). 33 applicable categories, 2 unclassified (E4, E7). The user confirmed the detected kinds and accepted the resolutions below. Probe categories for E1–E3 map onto the covered rows, the non-applicable E5/E6 categories are dismissed with reasons, and E4/E7 were manually reviewed as fully specified.
 
 | Category | Element(s) | Status | Resolution / Reason |
 |----------|------------|--------|---------------------|
@@ -404,6 +407,16 @@ Surfaces probed: message list, receipts, composer, unavailable notice, docked pa
 | interaction | "AI did this" glow on watchlist row, position row and heatmap tile | 🧪 backstop | Verify in a real browser (not only jsdom) that all three glow for about 1.5 s after "buy 1" in mock mode: the row box-shadow, the `<td>` background tint, and the SVG overlay stroke and fill. Check that a position row mounted by the refetch shows the remaining glow, and that reduced motion shows the static variant |
 | long-text | Center column at 1280px with the chat expanded | 🧪 backstop | At 1280×720 with the panel expanded (center ≈ 552px), the header total, positions table and stacked heatmap and P&L chart must not clip a 7-figure value; verify visually |
 | overflow | Header at 768–1023px and 1024–1279px with the chat toggle | 🧪 backstop | Row 1 (brand, status pill, toggle, Reset) fits at 768px after the wrap moves to `lg`, and the one-row header fits at 1024px; verify visually that Reset is never off-screen |
+| unclassified (manual review) | Unavailable notice (E4) | ✅ covered | Fully specified in "Unavailable notice (CHATUI-04, 503)": empty-conversation `PanelState` vs pinned compact bar, `role="status"`, composer disabled until reload |
+| unclassified (manual review) | Hidden-panel toast (E7) | ✅ covered | Fully specified in "Reply while the panel is hidden": success / error-with-failed-actions / request-failure variants, detail summary, never fires while the panel is visible; uses the existing bounded toast stack |
+| empty | "AI did this" glow (E6) | ⛔ dismissed | Not a data surface: with no executed actions, nothing glows (the trigger requires ≥1 `executed` action) |
+| loading | "AI did this" glow (E6) | ⛔ dismissed | The glow fires only after `loadAll()` resolves; it has no loading state of its own |
+| error | "AI did this" glow (E6) | ⛔ dismissed | Failed requests and failed actions never glow; the error presentation belongs to the receipts and the failed bubble |
+| populated / partial | "AI did this" glow (E6) | ⛔ dismissed | Covered by the glow row above (backstop) and the mount-mid-glow `animation-delay` rule; partial results glow only the executed tickers |
+| overflow / zero-one-many | "AI did this" glow (E6) | ⛔ dismissed | Up to 20 tickers glow at once with independent per-ticker timers; no count text or layout change to overflow |
+| loading | Panel, rail and drawer shell (E5) | ⛔ dismissed | The shell has no loading state; history loading and pending replies are the message list's rows (and the rail/toggle spinner row above) |
+| error | Panel, rail and drawer shell (E5) | ⛔ dismissed | The shell cannot fail; `localStorage` and media-query failures fall back to expanded/docked (collapse persistence row above) |
+| overflow / long-text | Panel, rail and drawer shell (E5) | ⛔ dismissed | Fixed widths (360px panel, 48px rail, `max-width: calc(100vw - 32px)` drawer); content overflow is handled by the message list and composer rows |
 
 ---
 
@@ -417,12 +430,12 @@ Surfaces probed: message list, receipts, composer, unavailable notice, docked pa
 
 ## Checker Sign-Off
 
-- [ ] Dimension 1 Copywriting: PASS
-- [ ] Dimension 2 Visuals: PASS
-- [ ] Dimension 3 Color: PASS
-- [ ] Dimension 4 Typography: PASS
-- [ ] Dimension 5 Spacing: PASS
-- [ ] Dimension 6 Registry Safety: PASS
-- [ ] Dimension 7 Inventory Provenance: PASS
+- [x] Dimension 1 Copywriting: FLAG (non-blocking; "Send" and "Retry" are single words, aria-label reads "Send message")
+- [x] Dimension 2 Visuals: PASS
+- [x] Dimension 3 Color: PASS
+- [x] Dimension 4 Typography: PASS
+- [x] Dimension 5 Spacing: FLAG (non-blocking; assistant avatar 2px top offset is an optical nudge off the 4px grid)
+- [x] Dimension 6 Registry Safety: PASS
+- [x] Dimension 7 Inventory Provenance: PASS
 
-**Approval:** pending
+**Approval:** approved 2026-12-15 (gsd-ui-checker)
