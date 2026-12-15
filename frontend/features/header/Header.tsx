@@ -8,7 +8,6 @@
 
 import { RotateCcw } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { useStore } from "zustand";
 
 import { Button } from "@/components/Button";
 import { Skeleton } from "@/components/Skeleton";
@@ -26,7 +25,7 @@ import {
   signOf,
   withGlyph,
 } from "@/lib/format";
-import { marketStore, useConnStatus } from "@/lib/market/marketStore";
+import { useConnStatus, useStreamReceived } from "@/lib/market/marketStore";
 
 const SIGN_INK: Record<Sign, string> = {
   up: "text-up",
@@ -65,12 +64,13 @@ export function Header() {
   const status = useConnStatus();
   const resource = usePortfolioResource();
   const live = useLivePortfolio();
-  // The stats need both inputs of the valuation: the portfolio and the first SSE event.
-  const hasFirstTick = useStore(marketStore, (s) => s.firstTickAt !== null);
+  // The stats need both inputs of the valuation: the portfolio and a delivered SSE event, even
+  // an empty one.
+  const received = useStreamReceived();
   const [resetOpen, setResetOpen] = useState(false);
 
   const mode: StatMode =
-    live !== null && hasFirstTick
+    live !== null && received
       ? "live"
       : resource.status === "error" && resource.data === null
         ? "unavailable" // the positions panel carries the error copy and Retry
