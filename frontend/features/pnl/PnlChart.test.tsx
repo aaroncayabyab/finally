@@ -1,6 +1,7 @@
 // frontend/features/pnl/PnlChart.test.tsx
 // The P&L chart (PFUI-02, 02-UI-SPEC "P&L chart"): loading, error and short-history states, the
-// change since the first plotted point, the plotted point count and the 60 s history refresh.
+// change since the first plotted point, the plotted, break and isolated-dot counts and the 60 s
+// history refresh.
 // Charts render at 0x0 in jsdom, so attributes and text are asserted, not geometry.
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -164,6 +165,37 @@ describe("PnlChart", () => {
     render(<PnlChart />);
 
     expect(panel()).toHaveAttribute("data-points", "4");
+    expect(panel()).toHaveAttribute("data-breaks", "1");
+  });
+
+  it("draws a 3-day, 500-point history without breaks", () => {
+    // GET /api/portfolio/history downsamples to 500 points evenly by time: about 8.7 minutes apart.
+    const span = 3 * 86_400_000;
+    const history = Array.from({ length: 500 }, (_, k) =>
+      snap(T0 - span + (span * k) / 499, 10_000 + k),
+    );
+    seed(history, cashOnly(10_500), T0 + 30_000);
+    render(<PnlChart />);
+
+    expect(panel()).toHaveAttribute("data-breaks", "0");
+    expect(panel()).toHaveAttribute("data-points", "501");
+    expect(panel()).toHaveAttribute("data-isolated", "0");
+  });
+
+  it("draws a snapshot stranded before an outage as an isolated dot", () => {
+    seed([snap(T0 - 3 * 3_600_000, 10_000), snap(T0 - 60_000, 10_010)], cashOnly(10_020), T0);
+    render(<PnlChart />);
+
+    expect(panel()).toHaveAttribute("data-breaks", "1");
+    expect(panel()).toHaveAttribute("data-isolated", "1");
+  });
+
+  it("draws the only snapshot as an isolated dot when the live total is unknown", () => {
+    seed([snap(T0, 10_000)], UNPRICED);
+    render(<PnlChart />);
+
+    expect(panel()).toHaveAttribute("data-points", "1");
+    expect(panel()).toHaveAttribute("data-isolated", "1");
   });
 
   it("refetches history every HISTORY_REFRESH_MS and stops after unmount", async () => {
