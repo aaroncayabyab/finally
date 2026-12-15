@@ -62,29 +62,29 @@
 
 ### Frontend Foundation & Header
 
-- [x] **UI-01**: The app is a Next.js (TypeScript) static export styled with Tailwind, in a dark modern-fintech theme (Robinhood/TradingView feel: rounded panels, generous spacing, smooth motion, gradient area fills, soft glow on selected and focused elements). It uses PLAN.md's colors (yellow `#ecad0a`, blue `#209dd7`, purple `#753991`) **[DEVIATION: "modern fintech" replaces PLAN.md's "Bloomberg terminal" wording; approved]**
-- [x] **UI-02**: Every live number uses tabular figures and shared formatters, with explicit signs on changes, color always paired with a sign or arrow, and "—" for null values (never treated as 0 in sums)
-- [x] **UI-03**: The app connects to `/api/stream/prices` with EventSource, keeps a ~600-point ring buffer per ticker shared by sparklines and the main chart, and updates only the components whose ticker changed
-- [x] **UI-04**: The header shows the live total portfolio value, the cash balance and a connection dot (green connected, yellow reconnecting, red disconnected)
-- [x] **UI-05**: When the stream is closed permanently (e.g. a non-200 response on reconnect), the app reconnects with backoff on its own, without a page reload
-- [x] **UI-06**: User can reset the account from the header after confirming in a dialog; afterwards every panel shows the fresh state
-- [x] **UI-07**: Every panel has deliberate loading, empty and error states, and the layout is desktop-first and usable on a tablet
-- [x] **UI-08**: Total value, position values and unrealized P&L are calculated in the browser from the live stream plus `GET /api/portfolio`, which is refetched after each trade, chat action and reset
-- [x] **UI-09**: Motion respects `prefers-reduced-motion`
+- [ ] **UI-01**: The app is a Next.js (TypeScript) static export styled with Tailwind, in a dark modern-fintech theme (Robinhood/TradingView feel: rounded panels, generous spacing, smooth motion, gradient area fills, soft glow on selected and focused elements). It uses PLAN.md's colors (yellow `#ecad0a`, blue `#209dd7`, purple `#753991`) **[DEVIATION: "modern fintech" replaces PLAN.md's "Bloomberg terminal" wording; approved]**
+- [ ] **UI-02**: Every live number uses tabular figures and shared formatters, with explicit signs on changes, color always paired with a sign or arrow, and "—" for null values (never treated as 0 in sums)
+- [ ] **UI-03**: The app connects to `/api/stream/prices` with EventSource, keeps a ~600-point ring buffer per ticker shared by sparklines and the main chart, and updates only the components whose ticker changed
+- [ ] **UI-04**: The header shows the live total portfolio value, the cash balance and a connection dot (green connected, yellow reconnecting, red disconnected)
+- [ ] **UI-05**: When the stream is closed permanently (e.g. a non-200 response on reconnect), the app reconnects with backoff on its own, without a page reload
+- [ ] **UI-06**: User can reset the account from the header after confirming in a dialog; afterwards every panel shows the fresh state
+- [ ] **UI-07**: Every panel has deliberate loading, empty and error states, and the layout is desktop-first and usable on a tablet
+- [ ] **UI-08**: Total value, position values and unrealized P&L are calculated in the browser from the live stream plus `GET /api/portfolio`, which is refetched after each trade, chat action and reset
+- [ ] **UI-09**: Motion respects `prefers-reduced-motion`
 
 ### Market Panels
 
-- [x] **MKT-01**: The watchlist panel shows each ticker's symbol, live price, daily change % (against the reference price) and an SVG sparkline that fills in from page load
-- [x] **MKT-02**: A price cell flashes green (up) or red (down) for ~500 ms when the displayed, rounded price changes. It never flashes on first paint or on a reconnect snapshot, and it restarts reliably on consecutive ticks **[DEVIATION: PLAN.md compares raw prices; approved]**
-- [x] **MKT-03**: User can add a ticker from the watchlist panel (with client-side format validation and inline server errors) and remove one
-- [x] **MKT-04**: Clicking a watchlist ticker selects it, and the main chart shows its prices since page load on a time axis, with animation off and a "warming up" state while data is sparse; a ticker is selected by default
+- [ ] **MKT-01**: The watchlist panel shows each ticker's symbol, live price, daily change % (against the reference price) and an SVG sparkline that fills in from page load
+- [ ] **MKT-02**: A price cell flashes green (up) or red (down) for ~500 ms when the displayed, rounded price changes. It never flashes on first paint or on a reconnect snapshot, and it restarts reliably on consecutive ticks **[DEVIATION: PLAN.md compares raw prices; approved]**
+- [ ] **MKT-03**: User can add a ticker from the watchlist panel (with client-side format validation and inline server errors) and remove one
+- [ ] **MKT-04**: Clicking a watchlist ticker selects it, and the main chart shows its prices since page load on a time axis, with animation off and a "warming up" state while data is sparse; a ticker is selected by default
 
 ### Portfolio Panels
 
-- [x] **PFUI-01**: The heatmap (Recharts treemap) shows one tile per position, sized by portfolio weight and colored by P&L (green profit, red loss, on a clamped diverging scale), with labels, a tooltip, a stable layout that doesn't reshuffle every tick, and an empty state
-- [x] **PFUI-02**: The P&L chart plots total value over time on a true time scale from `GET /api/portfolio/history`, with the current live total as its last point, so its right edge matches the header; it refetches after changes and every 60 s
-- [x] **PFUI-03**: The positions table shows ticker, quantity, average cost, current price, unrealized P&L and % change, updating live, with an empty state; clicking a row selects that ticker
-- [x] **PFUI-04**: The trade bar has ticker and quantity fields plus green Buy and red Sell buttons (purple stays for other submit buttons). It validates on the client, disables while a trade is in flight, confirms success, and shows server errors inline **[DEVIATION: PLAN.md says purple submit buttons; approved]**
+- [ ] **PFUI-01**: The heatmap (Recharts treemap) shows one tile per position, sized by portfolio weight and colored by P&L (green profit, red loss, on a clamped diverging scale), with labels, a tooltip, a stable layout that doesn't reshuffle every tick, and an empty state
+- [ ] **PFUI-02**: The P&L chart plots total value over time on a true time scale from `GET /api/portfolio/history`, with the current live total as its last point, so its right edge matches the header; it refetches after changes and every 60 s
+- [ ] **PFUI-03**: The positions table shows ticker, quantity, average cost, current price, unrealized P&L and % change, updating live, with an empty state; clicking a row selects that ticker
+- [ ] **PFUI-04**: The trade bar has ticker and quantity fields plus green Buy and red Sell buttons (purple stays for other submit buttons). It validates on the client, disables while a trade is in flight, confirms success, and shows server errors inline **[DEVIATION: PLAN.md says purple submit buttons; approved]**
 
 ### AI Chat Panel
 
@@ -181,23 +181,23 @@ Which phases cover which requirements. Updated during roadmap creation.
 | SNAP-02 | Phase 1 | Complete |
 | SNAP-03 | Phase 1 | Complete |
 | SNAP-04 | Phase 1 | Complete |
-| UI-01 | Phase 2 | Complete |
-| UI-02 | Phase 2 | Complete |
-| UI-03 | Phase 2 | Complete |
-| UI-04 | Phase 2 | Complete |
-| UI-05 | Phase 2 | Complete |
-| UI-06 | Phase 2 | Complete |
-| UI-07 | Phase 2 | Complete |
-| UI-08 | Phase 2 | Complete |
-| UI-09 | Phase 2 | Complete |
-| MKT-01 | Phase 2 | Complete |
-| MKT-02 | Phase 2 | Complete |
-| MKT-03 | Phase 2 | Complete |
-| MKT-04 | Phase 2 | Complete |
-| PFUI-01 | Phase 2 | Complete |
-| PFUI-02 | Phase 2 | Complete |
-| PFUI-03 | Phase 2 | Complete |
-| PFUI-04 | Phase 2 | Complete |
+| UI-01 | Phase 2 | Gaps Found |
+| UI-02 | Phase 2 | Gaps Found |
+| UI-03 | Phase 2 | Gaps Found |
+| UI-04 | Phase 2 | Gaps Found |
+| UI-05 | Phase 2 | Gaps Found |
+| UI-06 | Phase 2 | Gaps Found |
+| UI-07 | Phase 2 | Gaps Found |
+| UI-08 | Phase 2 | Gaps Found |
+| UI-09 | Phase 2 | Gaps Found |
+| MKT-01 | Phase 2 | Gaps Found |
+| MKT-02 | Phase 2 | Gaps Found |
+| MKT-03 | Phase 2 | Gaps Found |
+| MKT-04 | Phase 2 | Gaps Found |
+| PFUI-01 | Phase 2 | Gaps Found |
+| PFUI-02 | Phase 2 | Gaps Found |
+| PFUI-03 | Phase 2 | Gaps Found |
+| PFUI-04 | Phase 2 | Gaps Found |
 | CHAT-01 | Phase 3 | Pending |
 | CHAT-02 | Phase 3 | Pending |
 | CHAT-03 | Phase 3 | Pending |
