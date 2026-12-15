@@ -2,7 +2,7 @@
 // UI-03: one store update per SSE event, structural sharing, capped series, baseline epoch.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { applyEvent, marketStore } from "./marketStore";
+import { applyEvent, marketStore, setStatus } from "./marketStore";
 import { SERIES_CAPACITY } from "./series";
 
 const T0 = "2026-12-15T15:30:00.000Z";
@@ -147,5 +147,36 @@ describe("applyEvent", () => {
     s = marketStore.getState();
     expect(s.firstTickAt).toBe(Date.parse(T1));
     expect(s.lastTickAt).toBe(Date.parse(T2));
+  });
+});
+
+describe("received", () => {
+  beforeEach(() => {
+    marketStore.setState(marketStore.getInitialState(), true);
+  });
+
+  it("is false initially and set by an empty baseline, which leaves firstTickAt null", () => {
+    expect(marketStore.getState().received).toBe(false);
+    applyEvent([], { baseline: true });
+    const s = marketStore.getState();
+    expect(s.received).toBe(true);
+    expect(s.firstTickAt).toBeNull();
+    expect(s.epoch).toBe(1);
+  });
+
+  it("is set by an empty non-baseline first event; a later valid row sets firstTickAt", () => {
+    applyEvent([]);
+    expect(marketStore.getState().received).toBe(true);
+    expect(marketStore.getState().firstTickAt).toBeNull();
+    applyEvent([row("AAPL", 190, T1)]);
+    expect(marketStore.getState().firstTickAt).toBe(Date.parse(T1));
+  });
+
+  it("is never reset by a reconnect or a later baseline", () => {
+    applyEvent([row("AAPL", 190, T0)], { baseline: true });
+    setStatus("reconnecting");
+    expect(marketStore.getState().received).toBe(true);
+    applyEvent([row("AAPL", 191, T1)], { baseline: true });
+    expect(marketStore.getState().received).toBe(true);
   });
 });
