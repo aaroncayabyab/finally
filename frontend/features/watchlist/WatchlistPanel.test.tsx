@@ -17,7 +17,7 @@ import { _resetPriceStreamForTests, connectPrices } from "@/lib/market/priceStre
 import { _resetSelectionForTests, selectionStore } from "@/lib/ui/selectionStore";
 import { TICKER_ERROR } from "@/lib/validation";
 import { FakeEventSource } from "@/testing/fakeEventSource";
-import { type MockRoute, mockApi } from "@/testing/mockApi";
+import { type MockCall, type MockRoute, mockApi } from "@/testing/mockApi";
 
 // Count renders per ticker through a stand-in that still subscribes to its own series.
 const sparkRenders = vi.hoisted(() => new Map<string, number>());
@@ -124,7 +124,7 @@ const rowTickers = () =>
   );
 const input = () => screen.getByTestId("watchlist-add-input") as HTMLInputElement;
 const submit = () => screen.getByTestId("watchlist-add-submit");
-const posts = (api: { calls: { method: string; path: string }[] }) =>
+const posts = (api: { calls: MockCall[] }) =>
   api.calls.filter((c) => c.method === "POST" && c.path === "/api/watchlist");
 
 describe("WatchlistPanel", () => {
