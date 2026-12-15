@@ -14,6 +14,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from app.api.headers import SECURITY_HEADERS
 from app.errors import NotOnWatchlist, TradeRejected
 from app.market import InvalidTickerError
 
@@ -67,7 +68,9 @@ def install_error_handlers(app: FastAPI) -> None:
     async def _not_on_watchlist(_: Request, exc: NotOnWatchlist) -> JSONResponse:
         return _detail(404, str(exc))
 
+    # Starlette sends this 500 from its outermost middleware, outside
+    # SecurityHeadersMiddleware, so the response carries the security headers itself.
     @app.exception_handler(Exception)
     async def _unexpected(_: Request, exc: Exception) -> JSONResponse:
         log.exception("Unhandled error")
-        return _detail(500, "Internal server error")
+        return _detail(500, "Internal server error", dict(SECURITY_HEADERS))

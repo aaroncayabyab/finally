@@ -17,6 +17,7 @@ from fastapi import FastAPI
 
 from app.api import api_not_found, api_router
 from app.api.errors import install_error_handlers
+from app.api.headers import SecurityHeadersMiddleware
 from app.database import init_db
 from app.market import PriceCache, create_market_data_source
 from app.market.stream import router as stream_router
@@ -100,6 +101,7 @@ def create_app(static_dir: Path | None = None) -> FastAPI:
     configure_logging()
     app = FastAPI(title="FinAlly", lifespan=lifespan)
     install_error_handlers(app)
+    app.add_middleware(SecurityHeadersMiddleware)
     app.include_router(stream_router)
     app.include_router(api_router)
     app.include_router(api_not_found)  # after every API route, so real routes win
