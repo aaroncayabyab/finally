@@ -9,17 +9,17 @@
 
 ### Existing-Code Fixes
 
-- [ ] **FIX-01**: A fresh database seeds the watchlist in PLAN.md's order (AAPL, GOOGL, MSFT, AMZN, TSLA, NVDA, META, JPM, V, NFLX), not alphabetically
-- [ ] **FIX-02**: An invalid Massive API key (HTTP 401/403) is logged as an authentication or configuration error, separately from rate-limit and transient errors
-- [ ] **FIX-03**: The SSE stream doesn't copy the full price snapshot separately for each connected client on each tick
-- [ ] **FIX-04**: The production server (runtime dependencies only) starts and runs without the dev-only `rich` package installed
+- [x] **FIX-01**: A fresh database seeds the watchlist in PLAN.md's order (AAPL, GOOGL, MSFT, AMZN, TSLA, NVDA, META, JPM, V, NFLX), not alphabetically
+- [x] **FIX-02**: An invalid Massive API key (HTTP 401/403) is logged as an authentication or configuration error, separately from rate-limit and transient errors
+- [x] **FIX-03**: The SSE stream doesn't copy the full price snapshot separately for each connected client on each tick
+- [x] **FIX-04**: The production server (runtime dependencies only) starts and runs without the dev-only `rich` package installed
 
 ### Backend Foundation
 
 - [ ] **FOUND-01**: Every API error response has the body `{"detail": "<string>"}`, including validation errors (the overridden 422 handler) and unknown `/api/*` paths (JSON 404, never HTML)
 - [ ] **FOUND-02**: Every state-changing operation (trade, watchlist change, reset, snapshot) runs its read-check-write in one SQLite transaction started with `BEGIN IMMEDIATE`, so overlapping manual and AI trades can't both pass a cash or share check
 - [ ] **FOUND-03**: Database and LLM work never blocks the event loop: the SSE stream keeps ticking at ~500 ms while trades, chat calls and snapshots run
-- [ ] **FOUND-04**: The database path can be configured; in Docker it resolves to `/app/db/finally.db` inside the named volume, and route tests never touch the developer's real `db/finally.db`
+- [x] **FOUND-04**: The database path can be configured; in Docker it resolves to `/app/db/finally.db` inside the named volume, and route tests never touch the developer's real `db/finally.db`
 - [ ] **FOUND-05**: FastAPI serves the static Next.js export at `/` on the same origin as `/api/*`. API routes always take precedence, and the backend still starts (and tests run) when no frontend build is present
 - [ ] **FOUND-06**: A single service layer owns every write to cash, positions, trades, the watchlist, reset and snapshots, and re-syncs the priced-ticker set (watchlist ∪ positions) after each commit. Manual routes and the chat executor both go through it
 
@@ -155,14 +155,14 @@ Which phases cover which requirements. Updated during roadmap creation.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| FIX-01 | Phase 1 | Pending |
-| FIX-02 | Phase 1 | Pending |
-| FIX-03 | Phase 1 | Pending |
-| FIX-04 | Phase 1 | Pending |
+| FIX-01 | Phase 1 | Complete |
+| FIX-02 | Phase 1 | Complete |
+| FIX-03 | Phase 1 | Complete |
+| FIX-04 | Phase 1 | Complete |
 | FOUND-01 | Phase 1 | Pending |
 | FOUND-02 | Phase 1 | Pending |
 | FOUND-03 | Phase 1 | Pending |
-| FOUND-04 | Phase 1 | Pending |
+| FOUND-04 | Phase 1 | Complete |
 | FOUND-05 | Phase 1 | Pending |
 | FOUND-06 | Phase 1 | Pending |
 | PORT-01 | Phase 1 | Pending |
