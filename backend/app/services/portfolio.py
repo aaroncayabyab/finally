@@ -8,8 +8,10 @@ Market source methods are never called from a worker thread: the simulator has n
 """
 
 import asyncio
+import logging
 import math
 import sqlite3
+import time
 from collections.abc import Mapping
 from decimal import Decimal
 
@@ -25,9 +27,11 @@ from app.errors import NotOnWatchlist, TradeRejected
 from app.market import MarketDataSource, PriceCache
 from app.services import trading
 from app.services.pricing import sync_priced_tickers
-from app.services.snapshots import SnapshotRow, downsample_by_time
+from app.services.snapshots import SnapshotRow, downsample_by_time, keep_ids
 from app.services.trading import Side, TradeResult
 from app.services.valuation import PortfolioView, PositionRow, read_holdings, value_portfolio
+
+log = logging.getLogger(__name__)
 
 # --- snapshots ---
 
@@ -61,6 +65,26 @@ def _snapshot_unit(prices: Mapping[str, float]) -> bool:
     """One periodic snapshot in its own transaction. Runs on a worker thread."""
     with transaction() as conn:
         return _record_snapshot(conn, prices, utc_now_iso())
+
+
+def _cleanup_unit(now: float) -> int:
+    """Delete the snapshots keep_ids drops, in one transaction; return how many (PLAN.md §7).
+
+    Touches portfolio_snapshots only; the trades table is never thinned. Runs on a worker
+    thread.
+    """
+    with transaction() as conn:
+        rows = [
+            SnapshotRow(r["id"], r["recorded_at"], r["total_value"])
+            for r in conn.execute(
+                "SELECT id, recorded_at, total_value FROM portfolio_snapshots WHERE user_id = ?",
+                (DEFAULT_USER,),
+            )
+        ]
+        keep = keep_ids(rows, now)
+        doomed = [(row.id,) for row in rows if row.id not in keep]
+        conn.executemany("DELETE FROM portfolio_snapshots WHERE id = ?", doomed)
+        return len(doomed)
 
 
 def _history_unit() -> list[SnapshotRow]:
@@ -194,6 +218,18 @@ class Portfolio:
             {"total_value": row.total_value, "recorded_at": row.recorded_at}
             for row in downsample_by_time(rows)
         ]
+
+    async def cleanup_snapshots(self, now: float | None = None) -> int:
+        """Thin old snapshots by age tier; return the number deleted (PLAN.md §7).
+
+        Run at startup and hourly by the lifespan. `now` is epoch seconds, the current time
+        by default; tests pass a fixed value. Running it twice deletes nothing the second time.
+        """
+        async with self._lock:
+            count = await asyncio.to_thread(_cleanup_unit, now if now is not None else time.time())
+        if count:
+            log.info("Snapshot cleanup removed %d rows", count)
+        return count
 
     async def get_portfolio(self) -> PortfolioView:
         """Cash, positions and live valuation (PLAN.md §8).

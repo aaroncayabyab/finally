@@ -1,4 +1,4 @@
-"""FastAPI app: lifespan wiring of the database and market data (PLAN.md §3, §6, §7).
+"""FastAPI app: lifespan wiring of the database, market data and snapshot tasks (PLAN.md §6-7).
 
 Run with a single worker: the price cache and the data source live in this process.
     uv run uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 1
@@ -22,8 +22,14 @@ from app.market import PriceCache, create_market_data_source
 from app.market.stream import router as stream_router
 from app.services.portfolio import Portfolio
 from app.services.pricing import priced_tickers
+from app.tasks import run_periodic
 
 log = logging.getLogger(__name__)
+
+# PLAN.md §7: a snapshot every 60 seconds; cleanup at startup and then every hour. Read at
+# lifespan start, so tests can shrink them with monkeypatch.
+SNAPSHOT_SECONDS = 60.0
+CLEANUP_SECONDS = 3600.0
 
 _BACKEND_ROOT = Path(__file__).resolve().parents[1]  # /app in Docker, <repo>/backend locally
 
@@ -63,10 +69,25 @@ async def lifespan(app: FastAPI):
     await source.start(await asyncio.to_thread(priced_tickers))
     app.state.price_cache = cache
     app.state.market_source = source
-    app.state.portfolio = Portfolio(cache, source)  # its lock belongs to the running loop
+    portfolio = Portfolio(cache, source)  # its lock belongs to the running loop
+    app.state.portfolio = portfolio
+    tasks = [
+        asyncio.create_task(
+            run_periodic(portfolio.record_snapshot, SNAPSHOT_SECONDS, run_immediately=False),
+            name="snapshot-recorder",
+        ),
+        asyncio.create_task(
+            run_periodic(portfolio.cleanup_snapshots, CLEANUP_SECONDS, run_immediately=True),
+            name="snapshot-cleanup",
+        ),
+    ]
+    app.state.background_tasks = tasks
     try:
         yield
     finally:
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)  # stopped before the source
         await source.stop()
 
 
