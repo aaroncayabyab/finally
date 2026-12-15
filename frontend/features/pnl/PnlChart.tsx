@@ -3,7 +3,8 @@
 // true time axis with the live total as one trailing point, replaced about once a second, so the
 // right edge matches the header. History refetches every 60 s here (trades and resets refetch it
 // through lib/account/actions.ts). The section is hand-built rather than a Panel because it
-// carries data-points (non-null plotted points) and data-trend (up | down) for tests.
+// carries data-points (non-null plotted points), data-breaks (null points, each a line break
+// across an outage) and data-trend (up | down) for tests.
 "use client";
 
 import { useEffect, useId, useMemo } from "react";
@@ -219,6 +220,7 @@ export function PnlChart() {
       aria-labelledby={titleId}
       data-testid="pnl-chart"
       data-points={plotted.length}
+      data-breaks={series.length - plotted.length}
       data-trend={trend}
       className="flex h-[288px] min-h-0 flex-col overflow-hidden rounded-lg border border-border bg-panel"
     >
