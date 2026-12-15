@@ -20,6 +20,7 @@ SNAPSHOT_PATH = "/v2/snapshot/locale/us/markets/stocks/tickers"
 GROUPED_PATH = "/v2/aggs/grouped/locale/us/market/stocks/{day}"
 MAX_LOOKBACK_DAYS = 10
 EOD_CLOSE_UTC = time(21, 0)  # 4 PM New York in winter; an approximate close time is enough
+MAX_ERROR_DETAIL = 200  # characters of the provider's error text kept in a log line
 
 Mode = Literal["snapshot", "eod"]
 
@@ -76,6 +77,23 @@ def parse_grouped_daily(payload: dict) -> dict[str, float]:
         for bar in payload.get("results") or []
         if bar.get("T") and bar.get("c")
     }
+
+
+def _provider_error(response: httpx.Response) -> str:
+    """The provider's reason for an error response, for logs: the body's `error`, else
+    `message`, else `status`, cut to MAX_ERROR_DETAIL characters.
+
+    Reads only the body, which never echoes the API key (it travels in a header).
+    """
+    try:
+        body = response.json()
+    except ValueError:  # not JSON (includes undecodable bytes)
+        body = None
+    if isinstance(body, dict):
+        for field in ("error", "message", "status"):
+            if value := body.get(field):
+                return str(value)[:MAX_ERROR_DETAIL]
+    return "no detail"
 
 
 class MassiveDataSource(MarketDataSource):
@@ -176,7 +194,7 @@ class MassiveDataSource(MarketDataSource):
             else:
                 await self._refresh_eod()
         except httpx.HTTPStatusError as exc:
-            return self._delay_after_status(exc.response.status_code)
+            return self._delay_after_status(exc.response)
         except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
             log.warning("Massive poll failed (%s): %s", type(exc).__name__, exc)
             return self._base_retry()
@@ -189,16 +207,31 @@ class MassiveDataSource(MarketDataSource):
     def _base_retry(self) -> float:
         return self._poll_interval if self._mode == "snapshot" else self._error_retry
 
-    def _delay_after_status(self, status: int) -> float:
+    def _delay_after_status(self, response: httpx.Response) -> float:
+        """Log an HTTP error by its cause and return the delay before the next poll.
+
+        401 is a bad key, 403 a plan without the data asked for, 429 a rate limit, and
+        anything else a transient failure that keeps the last prices.
+        """
+        status = response.status_code
+        detail = _provider_error(response)
+        if status == 401:
+            log.error("Massive rejected MASSIVE_API_KEY (HTTP 401: %s); check the key", detail)
+            return self._max_backoff
         if status == 403 and self._mode == "snapshot":
-            log.warning("Massive plan has no snapshot access; switching to end-of-day prices")
+            log.warning(
+                "Massive plan has no snapshot access (HTTP 403: %s); "
+                "switching to end-of-day prices",
+                detail,
+            )
             self._mode = "eod"
             # Space the first Grouped Daily call like the rest: the 403 itself may
             # count toward the free plan's 5 calls/min
             return self._eod_call_gap
-        if status in (401, 403):
+        if status == 403:
             log.error(
-                "Massive rejected the request (HTTP %s): check MASSIVE_API_KEY and plan", status
+                "Massive plan does not include end-of-day data (HTTP 403: %s); check the plan",
+                detail,
             )
             return self._max_backoff
         if status == 429:

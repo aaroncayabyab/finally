@@ -128,3 +128,77 @@ async def test_route_serves_sse_from_app_state():
     assert headers["x-accel-buffering"] == "no"
     assert chunks[0] == "retry: 2000\n\n"
     assert json.loads(chunks[1][len("data: ") :])["prices"][0]["ticker"] == "AAPL"
+
+
+# --- serialize once per cache version (FIX-03) ---
+
+
+def _count_serializations(monkeypatch) -> list[int]:
+    """Patch the module's format_prices_event with a wrapper that records each call."""
+    from app.market import stream
+
+    calls: list[int] = []
+    original = stream.format_prices_event
+
+    def counting(prices):
+        calls.append(1)
+        return original(prices)
+
+    monkeypatch.setattr(stream, "format_prices_event", counting)
+    return calls
+
+
+async def test_many_streams_share_one_serialization_per_version(monkeypatch):
+    calls = _count_serializations(monkeypatch)
+    cache = PriceCache()
+    cache.update("AAPL", 190.0, 190.0)
+    received: list[list[str]] = [[] for _ in range(5)]
+
+    async def consume(events: list[str]):
+        async for event in price_events(cache, _disconnect_after(1000), poll_interval=0.001):
+            if event.startswith("data: "):
+                events.append(event)
+
+    tasks = [asyncio.create_task(consume(events)) for events in received]
+    for price in (190.1, 190.2, 190.3):
+        await asyncio.sleep(0.02)
+        cache.update("AAPL", price, 190.0)
+    await asyncio.sleep(0.02)
+    for task in tasks:
+        task.cancel()
+    await asyncio.gather(*tasks, return_exceptions=True)
+
+    assert all(events == received[0] for events in received)
+    assert len(received[0]) == 4  # the initial state plus three updates
+    assert len(calls) <= 4  # one per distinct version, not one per client per version
+
+
+def test_current_event_reuses_the_string_until_the_cache_changes():
+    from app.market import stream
+
+    cache = PriceCache()
+    cache.update("MSFT", 420.0, 420.0)
+    cache.update("AAPL", 190.0, 190.0)
+    first_version, first = stream.current_event(cache)
+    again_version, again = stream.current_event(cache)
+    assert again is first and again_version == first_version
+
+    cache.update("AAPL", 190.5, 190.0)
+    version, event = stream.current_event(cache)
+    assert version == cache.version != first_version
+    assert event is not first
+    assert event == format_prices_event(cache.get_all())  # byte for byte, sorted, 2-dp
+
+
+def test_current_event_for_an_empty_cache():
+    from app.market import stream
+
+    assert stream.current_event(PriceCache())[1] == 'data: {"prices":[]}\n\n'
+
+
+def test_no_serialization_without_a_connected_stream(monkeypatch):
+    calls = _count_serializations(monkeypatch)
+    cache = PriceCache()
+    for price in (190.0, 190.1, 190.2):
+        cache.update("AAPL", price, 190.0)
+    assert calls == []
