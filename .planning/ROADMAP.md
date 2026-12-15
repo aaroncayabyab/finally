@@ -29,7 +29,7 @@ Decimal phases appear between their surrounding integers in numeric order.
   3. Reset returns $10,000 cash, no positions and the default watchlist in PLAN.md order (as a fresh database also seeds it) with a single history snapshot. `GET /api/portfolio/history` returns at most 500 time-spaced points, oldest first, including the first and latest. Snapshots are recorded every 60 s and after each trade, and are skipped with a `null` total when a held ticker has no price. The cleanup task thins old rows by age tier and changes nothing on a second run
   4. Two overlapping trades can never both pass the same cash or share check. The SSE stream keeps ticking at ~500 ms while trades, resets and snapshots run, and serializes each tick once however many clients are connected
   5. The server starts and runs with runtime dependencies only (no `rich`), with or without a frontend build present. When an export exists it is served at `/` on the same origin, and `/api/*` takes precedence. The database path is configurable, and tests never touch the developer's `db/finally.db`. An invalid Massive key is logged as an authentication or configuration error, not as a rate limit
-**Plans:** 3/7 plans executed
+**Plans:** 5/7 plans executed
 
 Plans:
 **Wave 1**
@@ -38,8 +38,8 @@ Plans:
 - [x] 01-03-PLAN.md — Pure snapshot math (tiered keep_ids, time-spaced downsampling) and the run_periodic background runner
 
 **Wave 2** *(blocked on Wave 1 completion)*
-- [ ] 01-04-PLAN.md — Exhaustive trade-rule tests plus overlapping-trade and event-loop responsiveness proofs
-- [ ] 01-05-PLAN.md — {"detail": str} error contract, /api JSON 404 catch-all, D-01 Origin guard, static frontend serving, app logging
+- [x] 01-04-PLAN.md — Exhaustive trade-rule tests plus overlapping-trade and event-loop responsiveness proofs
+- [x] 01-05-PLAN.md — {"detail": str} error contract, /api JSON 404 catch-all, D-01 Origin guard, static frontend serving, app logging
 
 **Wave 3** *(blocked on Wave 2 completion)*
 - [ ] 01-06-PLAN.md — GET /api/portfolio valuation with nulls, watchlist list/add/remove routes, post-commit priced-set sync
@@ -114,7 +114,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Backend Trading API | 3/7 | In Progress | - |
+| 1. Backend Trading API | 5/7 | In Progress | - |
 | 2. Trading Workstation UI | 0/TBD | Not started | - |
 | 3. AI Trading Copilot | 0/TBD | Not started | - |
 | 4. Packaging & E2E Verification | 0/TBD | Not started | - |

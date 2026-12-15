@@ -16,21 +16,21 @@
 
 ### Backend Foundation
 
-- [ ] **FOUND-01**: Every API error response has the body `{"detail": "<string>"}`, including validation errors (the overridden 422 handler) and unknown `/api/*` paths (JSON 404, never HTML)
+- [x] **FOUND-01**: Every API error response has the body `{"detail": "<string>"}`, including validation errors (the overridden 422 handler) and unknown `/api/*` paths (JSON 404, never HTML)
 - [ ] **FOUND-02**: Every state-changing operation (trade, watchlist change, reset, snapshot) runs its read-check-write in one SQLite transaction started with `BEGIN IMMEDIATE`, so overlapping manual and AI trades can't both pass a cash or share check
-- [ ] **FOUND-03**: Database and LLM work never blocks the event loop: the SSE stream keeps ticking at ~500 ms while trades, chat calls and snapshots run
+- [x] **FOUND-03**: Database and LLM work never blocks the event loop: the SSE stream keeps ticking at ~500 ms while trades, chat calls and snapshots run
 - [x] **FOUND-04**: The database path can be configured; in Docker it resolves to `/app/db/finally.db` inside the named volume, and route tests never touch the developer's real `db/finally.db`
-- [ ] **FOUND-05**: FastAPI serves the static Next.js export at `/` on the same origin as `/api/*`. API routes always take precedence, and the backend still starts (and tests run) when no frontend build is present
+- [x] **FOUND-05**: FastAPI serves the static Next.js export at `/` on the same origin as `/api/*`. API routes always take precedence, and the backend still starts (and tests run) when no frontend build is present
 - [ ] **FOUND-06**: A single service layer owns every write to cash, positions, trades, the watchlist, reset and snapshots, and re-syncs the priced-ticker set (watchlist ∪ positions) after each commit. Manual routes and the chat executor both go through it
 
 ### Portfolio & Trading
 
 - [ ] **PORT-01**: User can see their portfolio via `GET /api/portfolio`: cash, total value, unrealized P&L, and positions with quantity, average cost, current price, market value, unrealized P&L and P&L % (price-derived values `null` when no price is cached)
-- [ ] **PORT-02**: User can buy shares at the current cached price via `POST /api/portfolio/trade`; the response matches PLAN.md's shape
-- [ ] **PORT-03**: User can sell shares they hold; a position is deleted when its quantity reaches zero (within a small floating-point tolerance)
-- [ ] **PORT-04**: Buys update the weighted average cost; sells leave it unchanged
-- [ ] **PORT-05**: Trades fill at the cached price rounded to cents **[DEVIATION: PLAN.md is silent; approved]**
-- [ ] **PORT-06**: Trades are rejected with 400 for insufficient cash, insufficient shares or no cached price, and with 422 for a malformed ticker, an invalid side, a quantity ≤ 0 or one with more than 4 decimal places
+- [x] **PORT-02**: User can buy shares at the current cached price via `POST /api/portfolio/trade`; the response matches PLAN.md's shape
+- [x] **PORT-03**: User can sell shares they hold; a position is deleted when its quantity reaches zero (within a small floating-point tolerance)
+- [x] **PORT-04**: Buys update the weighted average cost; sells leave it unchanged
+- [x] **PORT-05**: Trades fill at the cached price rounded to cents **[DEVIATION: PLAN.md is silent; approved]**
+- [x] **PORT-06**: Trades are rejected with 400 for insufficient cash, insufficient shares or no cached price, and with 422 for a malformed ticker, an invalid side, a quantity ≤ 0 or one with more than 4 decimal places
 - [ ] **PORT-07**: User can reset the account via `POST /api/portfolio/reset`. In one transaction it clears positions, trades, snapshots and chat, and restores $10,000 cash and the default watchlist. It records one new snapshot and returns the portfolio shape
 - [ ] **PORT-08**: Trading a ticker that isn't on the watchlist keeps it priced while held; removing a held ticker from the watchlist doesn't stop its price updates
 
@@ -159,18 +159,18 @@ Which phases cover which requirements. Updated during roadmap creation.
 | FIX-02 | Phase 1 | Complete |
 | FIX-03 | Phase 1 | Complete |
 | FIX-04 | Phase 1 | Complete |
-| FOUND-01 | Phase 1 | Pending |
+| FOUND-01 | Phase 1 | Complete |
 | FOUND-02 | Phase 1 | Pending |
-| FOUND-03 | Phase 1 | Pending |
+| FOUND-03 | Phase 1 | Complete |
 | FOUND-04 | Phase 1 | Complete |
-| FOUND-05 | Phase 1 | Pending |
+| FOUND-05 | Phase 1 | Complete |
 | FOUND-06 | Phase 1 | Pending |
 | PORT-01 | Phase 1 | Pending |
-| PORT-02 | Phase 1 | Pending |
-| PORT-03 | Phase 1 | Pending |
-| PORT-04 | Phase 1 | Pending |
-| PORT-05 | Phase 1 | Pending |
-| PORT-06 | Phase 1 | Pending |
+| PORT-02 | Phase 1 | Complete |
+| PORT-03 | Phase 1 | Complete |
+| PORT-04 | Phase 1 | Complete |
+| PORT-05 | Phase 1 | Complete |
+| PORT-06 | Phase 1 | Complete |
 | PORT-07 | Phase 1 | Pending |
 | PORT-08 | Phase 1 | Pending |
 | WATCH-01 | Phase 1 | Pending |
