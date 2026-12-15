@@ -1,5 +1,6 @@
 /* frontend/app/globals.css
-   Theme tokens from 02-UI-SPEC.md (Color, Spacing). Tailwind 4 reads them from @theme. */
+   Theme, motion and glow tokens from 02-UI-SPEC.md (Color, Spacing, Motion). Tailwind 4 reads
+   them from @theme; class names the components and test hooks rely on come from @utility. */
 @import "tailwindcss";
 
 @theme inline {
@@ -8,6 +9,7 @@
 }
 
 @theme {
+  /* --- color (UI-SPEC Color table; the three PLAN.md brand colors are accent, primary, submit) --- */
   --color-bg: #0d1117;
   --color-panel: #161b22;
   --color-raised: #21262d;
@@ -20,6 +22,7 @@
   --color-accent: #ecad0a;
   --color-primary: #209dd7;
   --color-submit: #753991;
+  --color-submit-hover: #8443a3;
   --color-up: #26c281;
   --color-down: #f2545b;
   --color-warn: #d29922;
@@ -27,11 +30,219 @@
   --color-heat-up: #17804f;
   --color-heat-down: #c03a41;
 
+  /* --- radius --- */
   --radius-sm: 4px;
   --radius-md: 8px;
   --radius-lg: 12px;
+
+  /* --- animations (UI-SPEC Motion: pulse 2 s, shimmer 1.6 s) --- */
+  --animate-pulse-soft: pulse-soft 2s ease-in-out infinite;
+  --animate-shimmer: shimmer 1.6s linear infinite;
+
+  @keyframes pulse-soft {
+    0%,
+    100% {
+      box-shadow: 0 0 0 0 rgb(38 194 129 / 0.45);
+    }
+    50% {
+      box-shadow: 0 0 0 4px rgb(38 194 129 / 0);
+    }
+  }
+
+  @keyframes shimmer {
+    from {
+      background-position: 100% 0;
+    }
+    to {
+      background-position: -100% 0;
+    }
+  }
+}
+
+/* Motion tokens (UI-SPEC Motion). Plain custom properties so they are always emitted. */
+:root {
+  --motion-fast: 150ms;
+  --motion-base: 200ms;
+  --motion-flash: 500ms;
+  --motion-highlight: 1500ms;
+
+  --glow-selected: 0 0 0 1px rgb(236 173 10 / 0.35), 0 0 16px rgb(236 173 10 / 0.12);
+  --glow-focus: 0 0 0 2px #0d1117, 0 0 0 4px rgb(32 157 215 / 0.6);
+}
+
+/* Keyframes outside @theme are always emitted (Tailwind theme docs). */
+@keyframes flash-up {
+  from {
+    background-color: rgb(38 194 129 / 0.24);
+  }
+  to {
+    background-color: transparent;
+  }
+}
+
+@keyframes flash-down {
+  from {
+    background-color: rgb(242 84 91 / 0.24);
+  }
+  to {
+    background-color: transparent;
+  }
+}
+
+@keyframes highlight-accent {
+  from {
+    box-shadow: var(--glow-selected);
+  }
+  to {
+    box-shadow: 0 0 0 1px rgb(236 173 10 / 0), 0 0 16px rgb(236 173 10 / 0);
+  }
+}
+
+@keyframes dialog-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes toast-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Reduced-motion variants: hold the full color, then end with no fade (steps(1, end)). */
+@keyframes flash-up-static {
+  from,
+  to {
+    background-color: rgb(38 194 129 / 0.24);
+  }
+}
+
+@keyframes flash-down-static {
+  from,
+  to {
+    background-color: rgb(242 84 91 / 0.24);
+  }
+}
+
+@keyframes highlight-static {
+  from,
+  to {
+    box-shadow: var(--glow-selected);
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* --- utilities (plain class names: the UI-SPEC test hooks look for flash-up / flash-down) --- */
+
+/* Price flash on the price cell only; restarted by a key remount on each displayed change. */
+@utility flash-up {
+  border-radius: var(--radius-sm);
+  animation: flash-up var(--motion-flash) ease-out;
+}
+
+@utility flash-down {
+  border-radius: var(--radius-sm);
+  animation: flash-down var(--motion-flash) ease-out;
+}
+
+/* Accent glow on a newly added or duplicate watchlist row (and Phase 3's "AI did this"). */
+@utility highlight-accent {
+  animation: highlight-accent var(--motion-highlight) ease-out;
+}
+
+@utility dialog-enter {
+  animation: dialog-enter var(--motion-base) ease-out;
+}
+
+@utility toast-enter {
+  animation: toast-enter var(--motion-base) ease-out;
+}
+
+@utility glow-selected {
+  box-shadow: var(--glow-selected);
+}
+
+/* Used through focus-visible: so mouse clicks never show the ring. */
+@utility focus-glow {
+  outline: none;
+  box-shadow: var(--glow-focus);
+}
+
+/* Skeleton sweep over the raised fill. */
+@utility shimmer-fill {
+  background-color: var(--color-raised);
+  background-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgb(255 255 255 / 0.05) 50%,
+    transparent 100%
+  );
+  background-size: 200% 100%;
+  background-repeat: no-repeat;
 }
 
 html {
   color-scheme: dark;
+}
+
+/* Modal scrim (UI-SPEC Dialog). */
+dialog::backdrop {
+  background-color: rgb(1 4 9 / 0.7);
+  backdrop-filter: blur(4px);
+  animation: fade-in var(--motion-base) ease-out;
+}
+
+/* UI-09: reduced motion. Transitions and the dialog scale drop to 0 ms, pulse and shimmer are
+   static, the add highlight shows statically for 1500 ms, and the price flash keeps its color at
+   full strength for 500 ms with no fade, because it carries information. Unlayered, so these
+   rules win over the utilities layer. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0ms !important;
+    transition-delay: 0ms !important;
+  }
+
+  .flash-up {
+    animation: flash-up-static var(--motion-flash) steps(1, end);
+  }
+
+  .flash-down {
+    animation: flash-down-static var(--motion-flash) steps(1, end);
+  }
+
+  .highlight-accent {
+    animation: highlight-static var(--motion-highlight) steps(1, end);
+  }
+
+  .dialog-enter,
+  .toast-enter,
+  dialog::backdrop {
+    animation: none;
+  }
+
+  .animate-pulse-soft,
+  .animate-shimmer {
+    animation: none;
+  }
 }
