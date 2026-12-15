@@ -190,3 +190,7 @@ None. No external service configuration required.
 ---
 *Phase: 02-trading-workstation-ui*
 *Completed: 2026-12-15*
+
+## Self-Check: PASSED
+
+All created files exist on disk, and task commits 9697fa4, 30a5843, 40e6438 plus the SUMMARY commit d864e15 are ancestors of HEAD.
