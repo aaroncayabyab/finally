@@ -1,6 +1,7 @@
 # backend/tests/api/test_http_contract.py
 """The HTTP contract shared by every route: one {"detail": str} error format (PLAN.md §8),
-and same-origin static serving of the frontend build (locked Open Decision 7)."""
+same-origin static serving of the frontend build (locked Open Decision 7), and the
+anti-framing headers on every response (ASVS V14.4)."""
 
 import logging
 
@@ -8,7 +9,9 @@ import httpx
 import pytest
 
 import app.main as app_main
+from app.api.headers import SECURITY_HEADERS
 from app.main import create_app
+from tests.asgi import read_stream
 
 TRADE = "/api/portfolio/trade"
 HTML = {"Accept": "text/html"}
@@ -22,6 +25,20 @@ def assert_json_detail(resp, status: int) -> str:
     assert list(body) == ["detail"]
     assert isinstance(body["detail"], str)
     return body["detail"]
+
+
+EXPECTED_HEADERS = {
+    "x-frame-options": "DENY",
+    "content-security-policy": "frame-ancestors 'none'",
+    "x-content-type-options": "nosniff",
+    "referrer-policy": "no-referrer",
+}
+
+
+def assert_security_headers(headers) -> None:
+    """Each anti-framing, nosniff and referrer header has its exact value."""
+    for name, value in EXPECTED_HEADERS.items():
+        assert headers[name] == value, name
 
 
 # --- health and unknown paths ---
@@ -91,6 +108,7 @@ async def test_unexpected_error_is_a_generic_500(running_app, client, monkeypatc
     assert assert_json_detail(resp, 500) == "Internal server error"
     assert "boom-secret" not in resp.text
     assert "Traceback" not in resp.text
+    assert_security_headers(resp.headers)  # sent outside the middleware, so set by the handler
 
     after = await client.get("/api/health")
     assert after.status_code == 200
@@ -187,3 +205,31 @@ def test_app_logger_has_one_info_handler(tmp_path):
 
     app_main.configure_logging()
     assert len(logger.handlers) == 1
+
+
+# --- security headers on every response (ASVS V14.4) ---
+
+
+def test_security_headers_constant_matches_the_contract():
+    assert {name.lower(): value for name, value in SECURITY_HEADERS} == EXPECTED_HEADERS
+
+
+async def test_security_headers_on_every_response(static_dir):
+    async with static_client(create_app(static_dir=static_dir)) as c:
+        page = await c.get("/", headers=HTML)
+        health = await c.get("/api/health")
+        missing = await c.get("/api/nope")
+    assert page.status_code == 200
+    assert page.headers["content-type"].startswith("text/html")
+    assert health.status_code == 200
+    assert_json_detail(missing, 404)
+    for resp in (page, health, missing):
+        assert_security_headers(resp.headers)
+
+
+async def test_security_headers_on_the_price_stream(running_app):
+    status, headers, chunks = await read_stream(running_app, "/api/stream/prices", 2)
+    assert status == 200
+    assert headers["content-type"].startswith("text/event-stream")
+    assert_security_headers(headers)
+    assert any(chunk.startswith("data:") for chunk in chunks)
