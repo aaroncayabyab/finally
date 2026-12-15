@@ -9,6 +9,8 @@ Market source methods are never called from a worker thread: the simulator has n
 
 import asyncio
 import math
+import sqlite3
+from collections.abc import Mapping
 from decimal import Decimal
 
 from app.database import (
@@ -25,11 +27,54 @@ from app.services.pricing import sync_priced_tickers
 from app.services.trading import Side, TradeResult
 from app.services.valuation import PortfolioView, PositionRow, read_holdings, value_portfolio
 
+# --- snapshots ---
 
-def _trade_unit(ticker: str, side: Side, quantity: Decimal, fill: Decimal) -> TradeResult:
-    """One trade in one BEGIN IMMEDIATE transaction. Runs on a worker thread."""
+
+def _record_snapshot(
+    conn: sqlite3.Connection,
+    prices: Mapping[str, float],
+    now: str,
+    *,
+    user_id: str = DEFAULT_USER,
+) -> bool:
+    """Value the account on the caller's connection and store one snapshot at `now`.
+
+    The total is the one GET /api/portfolio reports for the same prices. When any held
+    ticker is missing from `prices` the total is unknown, so nothing is written and the
+    result is False (SNAP-02, an approved deviation: PLAN.md §7 is silent). A partial total
+    would draw a false drop on the P&L chart.
+    """
+    cash, rows = read_holdings(conn, user_id=user_id)
+    view = value_portfolio(cash, rows, prices)
+    if view.total_value is None:
+        return False
+    conn.execute(
+        "INSERT INTO portfolio_snapshots (user_id, total_value, recorded_at) VALUES (?, ?, ?)",
+        (user_id, view.total_value, now),
+    )
+    return True
+
+
+def _snapshot_unit(prices: Mapping[str, float]) -> bool:
+    """One periodic snapshot in its own transaction. Runs on a worker thread."""
     with transaction() as conn:
-        return trading.apply_trade(conn, ticker, side, quantity, fill, utc_now_iso())
+        return _record_snapshot(conn, prices, utc_now_iso())
+
+
+# --- trades ---
+
+
+def _trade_unit(
+    ticker: str, side: Side, quantity: Decimal, fill: Decimal, prices: Mapping[str, float]
+) -> TradeResult:
+    """One trade and its snapshot in one BEGIN IMMEDIATE transaction (PLAN.md §7).
+
+    The snapshot shares the trade's executed_at. Runs on a worker thread.
+    """
+    with transaction() as conn:
+        result = trading.apply_trade(conn, ticker, side, quantity, fill, utc_now_iso())
+        _record_snapshot(conn, prices, result.executed_at)
+        return result
 
 
 def _holdings_unit() -> tuple[float, list[PositionRow]]:
@@ -78,9 +123,20 @@ class Portfolio:
             fill = Decimal(str(round(entry.price, 2))) if entry is not None else None
             if fill is None or not fill.is_finite() or fill <= 0:
                 raise TradeRejected(f"No price available for {ticker}")
-            result = await asyncio.to_thread(_trade_unit, ticker, side, quantity, fill)
+            prices = self._price_map()  # the same cache state as the fill, for the snapshot
+            result = await asyncio.to_thread(_trade_unit, ticker, side, quantity, fill, prices)
             await self._sync_priced_tickers()
             return result
+
+    async def record_snapshot(self) -> bool:
+        """Store the account's total value now; False when a holding is unpriced.
+
+        Run every 60 seconds by the lifespan (PLAN.md §7). It takes the trade lock, so a
+        snapshot never interleaves with a trade and ids increase with recorded_at.
+        """
+        async with self._lock:
+            prices = self._price_map()
+            return await asyncio.to_thread(_snapshot_unit, prices)
 
     async def get_portfolio(self) -> PortfolioView:
         """Cash, positions and live valuation (PLAN.md §8).
