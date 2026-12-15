@@ -25,21 +25,21 @@
 
 ### Portfolio & Trading
 
-- [ ] **PORT-01**: User can see their portfolio via `GET /api/portfolio`: cash, total value, unrealized P&L, and positions with quantity, average cost, current price, market value, unrealized P&L and P&L % (price-derived values `null` when no price is cached)
+- [x] **PORT-01**: User can see their portfolio via `GET /api/portfolio`: cash, total value, unrealized P&L, and positions with quantity, average cost, current price, market value, unrealized P&L and P&L % (price-derived values `null` when no price is cached)
 - [x] **PORT-02**: User can buy shares at the current cached price via `POST /api/portfolio/trade`; the response matches PLAN.md's shape
 - [x] **PORT-03**: User can sell shares they hold; a position is deleted when its quantity reaches zero (within a small floating-point tolerance)
 - [x] **PORT-04**: Buys update the weighted average cost; sells leave it unchanged
 - [x] **PORT-05**: Trades fill at the cached price rounded to cents **[DEVIATION: PLAN.md is silent; approved]**
 - [x] **PORT-06**: Trades are rejected with 400 for insufficient cash, insufficient shares or no cached price, and with 422 for a malformed ticker, an invalid side, a quantity ≤ 0 or one with more than 4 decimal places
 - [ ] **PORT-07**: User can reset the account via `POST /api/portfolio/reset`. In one transaction it clears positions, trades, snapshots and chat, and restores $10,000 cash and the default watchlist. It records one new snapshot and returns the portfolio shape
-- [ ] **PORT-08**: Trading a ticker that isn't on the watchlist keeps it priced while held; removing a held ticker from the watchlist doesn't stop its price updates
+- [x] **PORT-08**: Trading a ticker that isn't on the watchlist keeps it priced while held; removing a held ticker from the watchlist doesn't stop its price updates
 
 ### Watchlist
 
-- [ ] **WATCH-01**: User can list watchlist tickers with latest price, previous price and reference price via `GET /api/watchlist`
-- [ ] **WATCH-02**: User can add a ticker via `POST /api/watchlist`. Tickers are normalized to uppercase and validated (1–5 letters, optional `.` class suffix). Adding one already present is a no-op. The response is the single entry
-- [ ] **WATCH-03**: A newly added ticker is priced immediately by the simulator, or at the next poll with Massive (`null` until then)
-- [ ] **WATCH-04**: User can remove a ticker via `DELETE /api/watchlist/{ticker}` (204); removing a ticker not on the watchlist returns 404
+- [x] **WATCH-01**: User can list watchlist tickers with latest price, previous price and reference price via `GET /api/watchlist`
+- [x] **WATCH-02**: User can add a ticker via `POST /api/watchlist`. Tickers are normalized to uppercase and validated (1–5 letters, optional `.` class suffix). Adding one already present is a no-op. The response is the single entry
+- [x] **WATCH-03**: A newly added ticker is priced immediately by the simulator, or at the next poll with Massive (`null` until then)
+- [x] **WATCH-04**: User can remove a ticker via `DELETE /api/watchlist/{ticker}` (204); removing a ticker not on the watchlist returns 404
 
 ### Portfolio History & Snapshots
 
@@ -165,18 +165,18 @@ Which phases cover which requirements. Updated during roadmap creation.
 | FOUND-04 | Phase 1 | Complete |
 | FOUND-05 | Phase 1 | Complete |
 | FOUND-06 | Phase 1 | Pending |
-| PORT-01 | Phase 1 | Pending |
+| PORT-01 | Phase 1 | Complete |
 | PORT-02 | Phase 1 | Complete |
 | PORT-03 | Phase 1 | Complete |
 | PORT-04 | Phase 1 | Complete |
 | PORT-05 | Phase 1 | Complete |
 | PORT-06 | Phase 1 | Complete |
 | PORT-07 | Phase 1 | Pending |
-| PORT-08 | Phase 1 | Pending |
-| WATCH-01 | Phase 1 | Pending |
-| WATCH-02 | Phase 1 | Pending |
-| WATCH-03 | Phase 1 | Pending |
-| WATCH-04 | Phase 1 | Pending |
+| PORT-08 | Phase 1 | Complete |
+| WATCH-01 | Phase 1 | Complete |
+| WATCH-02 | Phase 1 | Complete |
+| WATCH-03 | Phase 1 | Complete |
+| WATCH-04 | Phase 1 | Complete |
 | SNAP-01 | Phase 1 | Pending |
 | SNAP-02 | Phase 1 | Pending |
 | SNAP-03 | Phase 1 | Pending |
