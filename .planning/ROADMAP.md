@@ -29,7 +29,16 @@ Decimal phases appear between their surrounding integers in numeric order.
   3. Reset returns $10,000 cash, no positions and the default watchlist in PLAN.md order (as a fresh database also seeds it) with a single history snapshot. `GET /api/portfolio/history` returns at most 500 time-spaced points, oldest first, including the first and latest. Snapshots are recorded every 60 s and after each trade, and are skipped with a `null` total when a held ticker has no price. The cleanup task thins old rows by age tier and changes nothing on a second run
   4. Two overlapping trades can never both pass the same cash or share check. The SSE stream keeps ticking at ~500 ms while trades, resets and snapshots run, and serializes each tick once however many clients are connected
   5. The server starts and runs with runtime dependencies only (no `rich`), with or without a frontend build present. When an export exists it is served at `/` on the same origin, and `/api/*` takes precedence. The database path is configurable, and tests never touch the developer's `db/finally.db`. An invalid Massive key is logged as an authentication or configuration error, not as a rate limit
-**Plans**: TBD
+**Plans:** 7 plans
+
+Plans:
+- [ ] 01-01-PLAN.md — Tracer: POST /api/portfolio/trade end-to-end through Portfolio + BEGIN IMMEDIATE; DB path config, test isolation, PLAN-order seeding, user_version
+- [ ] 01-02-PLAN.md — Market fixes: SSE serialize-once per version, Massive 401/403/429 log classification, rich-free runtime, dependency floors
+- [ ] 01-03-PLAN.md — Pure snapshot math (tiered keep_ids, time-spaced downsampling) and the run_periodic background runner
+- [ ] 01-04-PLAN.md — Exhaustive trade-rule tests plus overlapping-trade and event-loop responsiveness proofs
+- [ ] 01-05-PLAN.md — {"detail": str} error contract, /api JSON 404 catch-all, D-01 Origin guard, static frontend serving, app logging
+- [ ] 01-06-PLAN.md — GET /api/portfolio valuation with nulls, watchlist list/add/remove routes, post-commit priced-set sync
+- [ ] 01-07-PLAN.md — Snapshots after trades and every 60 s, reset, history endpoint, hourly cleanup, lifespan-owned tasks
 **Notes**:
   - Folds in research's "foundation" and "snapshot cleanup" phases (PLAN.md §13 steps 2 and 5). Build in order: foundation first (error handlers, `BEGIN IMMEDIATE` transaction helper, DB path config, the four fixes), then the Portfolio service, then routes and background tasks.
   - Open decisions to settle in planning: DB access from async routes (inline sync SQLite vs `to_thread`; research Open Decision 5), and the static serving mechanism (`StaticFiles(html=True)` vs `app.frontend` on FastAPI 0.168.1; Open Decision 7).
@@ -98,7 +107,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Backend Trading API | 0/TBD | Not started | - |
+| 1. Backend Trading API | 0/7 | Planned | - |
 | 2. Trading Workstation UI | 0/TBD | Not started | - |
 | 3. AI Trading Copilot | 0/TBD | Not started | - |
 | 4. Packaging & E2E Verification | 0/TBD | Not started | - |
