@@ -5,12 +5,12 @@ titles: json
 findings:
   - id: CR-01
     severity: critical
-    disposition: open
+    disposition: fixed
     title: "Very large trade quantities crash the trade path with HTTP 500"
   - id: WR-01
     severity: warning
     disposition: open
-    title: "Rounding cash per trade breaks \"trades don't change total value\" and lets cash be created from nothing"
+    title: "`Portfolio.trade` docstring tells the chat executor to skip `TradeRequest`, but `apply_trade` checks only the upper bound"
   - id: WR-02
     severity: warning
     disposition: open
@@ -18,11 +18,11 @@ findings:
   - id: IN-01
     severity: info
     disposition: open
-    title: "A failure after commit returns 500 for a write that succeeded"
+    title: "The cap keeps the arithmetic inside the Decimal context only if the fill price is bounded, and nothing bounds it"
   - id: IN-02
     severity: info
     disposition: open
-    title: "`transaction()` can hide the original error behind a failed ROLLBACK"
+    title: "The oversize rejection reuses the insufficient-funds messages, and one test pins them in a state where they are false"
   - id: IN-03
     severity: info
     disposition: open
@@ -47,26 +47,26 @@ findings:
     severity: info
     disposition: open
     title: "Timing-margin tests that may flake on a loaded CI runner"
-open: 11
+open: 10
 total: 11
-recorded: 2026-12-15T16:02:11.640Z
+recorded: 2026-12-15T17:00:00.000Z
 ---
 
 # Phase 01: Code Review Disposition
 
 | Finding | Severity | Disposition | Source |
 |---------|----------|-------------|--------|
-| CR-01 | critical | open | - |
-| WR-01 | warning | open | - |
-| WR-02 | warning | open | - |
-| IN-01 | info | open | - |
-| IN-02 | info | open | - |
-| IN-03 | info | open | - |
-| IN-04 | info | open | - |
-| IN-05 | info | open | - |
-| IN-06 | info | open | - |
-| IN-07 | info | open | - |
-| IN-08 | info | open | - |
+| CR-01 | critical | fixed | plan 01-08 (commits 1376d52, eb8e1fb, 1a495a5); confirmed resolved by the incremental review at ba9a5b3 |
+| WR-01 | warning | open | incremental review ba9a5b3 (01-08 delta); id reused, replaces the earlier open WR-01 (cent-rounding drift) |
+| WR-02 | warning | open | not reported by the current review: earlier full review, file outside the 01-08 incremental scope |
+| IN-01 | info | open | incremental review ba9a5b3; id reused, replaces the earlier open IN-01 (post-commit failure returns 500) |
+| IN-02 | info | open | incremental review ba9a5b3; id reused, replaces the earlier open IN-02 (`transaction()` ROLLBACK masking) |
+| IN-03 | info | open | not reported by the current review: earlier full review, file outside the 01-08 incremental scope |
+| IN-04 | info | open | not reported by the current review: earlier full review, file outside the 01-08 incremental scope |
+| IN-05 | info | open | not reported by the current review: earlier full review, file outside the 01-08 incremental scope |
+| IN-06 | info | open | not reported by the current review: earlier full review, file outside the 01-08 incremental scope |
+| IN-07 | info | open | not reported by the current review: earlier full review, file outside the 01-08 incremental scope |
+| IN-08 | info | open | not reported by the current review: earlier full review, file outside the 01-08 incremental scope |
 
 Dispositions: `open` (recorded, not yet triaged), `fixed`, `skipped`, `deferred`.
 Set `deferred` by hand and put the reason in the Source cell; both are preserved. A `|` in the reason is kept as prose and escaped on the next run.
