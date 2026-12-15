@@ -8,20 +8,28 @@ Market source methods are never called from a worker thread: the simulator has n
 """
 
 import asyncio
+import math
 from decimal import Decimal
 
-from app.database import transaction, utc_now_iso
+from app.database import read_transaction, transaction, utc_now_iso
 from app.errors import TradeRejected
 from app.market import MarketDataSource, PriceCache
 from app.services import trading
-from app.services.pricing import priced_tickers
+from app.services.pricing import sync_priced_tickers
 from app.services.trading import Side, TradeResult
+from app.services.valuation import PortfolioView, PositionRow, read_holdings, value_portfolio
 
 
 def _trade_unit(ticker: str, side: Side, quantity: Decimal, fill: Decimal) -> TradeResult:
     """One trade in one BEGIN IMMEDIATE transaction. Runs on a worker thread."""
     with transaction() as conn:
         return trading.apply_trade(conn, ticker, side, quantity, fill, utc_now_iso())
+
+
+def _holdings_unit() -> tuple[float, list[PositionRow]]:
+    """Cash and positions from one read snapshot. Runs on a worker thread."""
+    with read_transaction() as conn:
+        return read_holdings(conn)
 
 
 class Portfolio:
@@ -50,6 +58,25 @@ class Portfolio:
             await self._sync_priced_tickers()
             return result
 
+    async def get_portfolio(self) -> PortfolioView:
+        """Cash, positions and live valuation (PLAN.md §8).
+
+        Takes no lock: the read transaction gives one consistent snapshot, so a trade
+        committing meanwhile never pairs post-trade cash with pre-trade positions.
+        """
+        cash, rows = await asyncio.to_thread(_holdings_unit)
+        return value_portfolio(cash, rows, self._price_map())
+
+    def _price_map(self) -> dict[str, float]:
+        """Ticker to cent-rounded cached price, the value SSE shows. Omits tickers with no
+        usable price, the same rule as a trade fill."""
+        prices: dict[str, float] = {}
+        for ticker, update in self._cache.get_all().items():
+            price = round(update.price, 2)
+            if math.isfinite(price) and price > 0:
+                prices[ticker] = price
+        return prices
+
     async def _sync_priced_tickers(self) -> None:
         """Price exactly watchlist ∪ open positions. Call after every committed mutation."""
-        await self._source.set_tickers(await asyncio.to_thread(priced_tickers))
+        await sync_priced_tickers(self._source)
