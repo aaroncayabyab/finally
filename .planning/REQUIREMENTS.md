@@ -62,9 +62,9 @@
 
 ### Frontend Foundation & Header
 
-- [ ] **UI-01**: The app is a Next.js (TypeScript) static export styled with Tailwind, in a dark modern-fintech theme (Robinhood/TradingView feel: rounded panels, generous spacing, smooth motion, gradient area fills, soft glow on selected and focused elements). It uses PLAN.md's colors (yellow `#ecad0a`, blue `#209dd7`, purple `#753991`) **[DEVIATION: "modern fintech" replaces PLAN.md's "Bloomberg terminal" wording; approved]**
+- [x] **UI-01**: The app is a Next.js (TypeScript) static export styled with Tailwind, in a dark modern-fintech theme (Robinhood/TradingView feel: rounded panels, generous spacing, smooth motion, gradient area fills, soft glow on selected and focused elements). It uses PLAN.md's colors (yellow `#ecad0a`, blue `#209dd7`, purple `#753991`) **[DEVIATION: "modern fintech" replaces PLAN.md's "Bloomberg terminal" wording; approved]**
 - [ ] **UI-02**: Every live number uses tabular figures and shared formatters, with explicit signs on changes, color always paired with a sign or arrow, and "—" for null values (never treated as 0 in sums)
-- [ ] **UI-03**: The app connects to `/api/stream/prices` with EventSource, keeps a ~600-point ring buffer per ticker shared by sparklines and the main chart, and updates only the components whose ticker changed
+- [x] **UI-03**: The app connects to `/api/stream/prices` with EventSource, keeps a ~600-point ring buffer per ticker shared by sparklines and the main chart, and updates only the components whose ticker changed
 - [ ] **UI-04**: The header shows the live total portfolio value, the cash balance and a connection dot (green connected, yellow reconnecting, red disconnected)
 - [ ] **UI-05**: When the stream is closed permanently (e.g. a non-200 response on reconnect), the app reconnects with backoff on its own, without a page reload
 - [ ] **UI-06**: User can reset the account from the header after confirming in a dialog; afterwards every panel shows the fresh state
@@ -74,9 +74,9 @@
 
 ### Market Panels
 
-- [ ] **MKT-01**: The watchlist panel shows each ticker's symbol, live price, daily change % (against the reference price) and an SVG sparkline that fills in from page load
-- [ ] **MKT-02**: A price cell flashes green (up) or red (down) for ~500 ms when the displayed, rounded price changes. It never flashes on first paint or on a reconnect snapshot, and it restarts reliably on consecutive ticks **[DEVIATION: PLAN.md compares raw prices; approved]**
-- [ ] **MKT-03**: User can add a ticker from the watchlist panel (with client-side format validation and inline server errors) and remove one
+- [x] **MKT-01**: The watchlist panel shows each ticker's symbol, live price, daily change % (against the reference price) and an SVG sparkline that fills in from page load
+- [x] **MKT-02**: A price cell flashes green (up) or red (down) for ~500 ms when the displayed, rounded price changes. It never flashes on first paint or on a reconnect snapshot, and it restarts reliably on consecutive ticks **[DEVIATION: PLAN.md compares raw prices; approved]**
+- [x] **MKT-03**: User can add a ticker from the watchlist panel (with client-side format validation and inline server errors) and remove one
 - [ ] **MKT-04**: Clicking a watchlist ticker selects it, and the main chart shows its prices since page load on a time axis, with animation off and a "warming up" state while data is sparse; a ticker is selected by default
 
 ### Portfolio Panels
@@ -181,18 +181,18 @@ Which phases cover which requirements. Updated during roadmap creation.
 | SNAP-02 | Phase 1 | Complete |
 | SNAP-03 | Phase 1 | Complete |
 | SNAP-04 | Phase 1 | Complete |
-| UI-01 | Phase 2 | Pending |
+| UI-01 | Phase 2 | Complete |
 | UI-02 | Phase 2 | Pending |
-| UI-03 | Phase 2 | Pending |
+| UI-03 | Phase 2 | Complete |
 | UI-04 | Phase 2 | Pending |
 | UI-05 | Phase 2 | Pending |
 | UI-06 | Phase 2 | Pending |
 | UI-07 | Phase 2 | Pending |
 | UI-08 | Phase 2 | Pending |
 | UI-09 | Phase 2 | Pending |
-| MKT-01 | Phase 2 | Pending |
-| MKT-02 | Phase 2 | Pending |
-| MKT-03 | Phase 2 | Pending |
+| MKT-01 | Phase 2 | Complete |
+| MKT-02 | Phase 2 | Complete |
+| MKT-03 | Phase 2 | Complete |
 | MKT-04 | Phase 2 | Pending |
 | PFUI-01 | Phase 2 | Pending |
 | PFUI-02 | Phase 2 | Pending |
