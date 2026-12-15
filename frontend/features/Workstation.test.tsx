@@ -2,6 +2,7 @@
 // Tracer: fetch + EventSource through the account and market stores to rendered rows, plus the
 // shell: panel frames, the live connection pill, default selection and the empty chat slot.
 import { act, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { Workstation } from "@/features/Workstation";
@@ -166,6 +167,43 @@ describe("Workstation", () => {
         order[i - 1].compareDocumentPosition(order[i]) & Node.DOCUMENT_POSITION_FOLLOWING,
       ).toBeTruthy();
     }
+  });
+
+  it("selects the row that took its place when the selected row is removed", async () => {
+    // The full shell mounts SelectionSync, whose reconcile runs on every watchlist refetch. The
+    // hand-off must land before that refetch, or the reconcile falls back to the first row
+    // (review WR-01).
+    const entry = (ticker: string, price: number) => ({
+      ticker,
+      price,
+      previous_price: price,
+      reference_price: price,
+    });
+    let list = [entry("AAPL", 190), entry("NVDA", 500), entry("MSFT", 420)];
+    mockApi({
+      "GET /api/watchlist": () => ({ status: 200, body: { tickers: list } }),
+      "GET /api/portfolio": {
+        status: 200,
+        body: { cash_balance: 10000, total_value: 10000, unrealized_pnl: 0, positions: [] },
+      },
+      "GET /api/portfolio/history": { status: 200, body: { snapshots: [] } },
+      "DELETE /api/watchlist/NVDA": { status: 204 },
+    });
+    const user = userEvent.setup();
+    render(<Workstation />);
+
+    await user.click(await screen.findByTestId("watchlist-row-NVDA"));
+    await waitFor(() => expect(selectionStore.getState().selected).toBe("NVDA"));
+
+    list = [entry("AAPL", 190), entry("MSFT", 420)];
+    await user.click(screen.getByTestId("watchlist-remove-NVDA"));
+
+    await waitFor(() => expect(screen.queryByTestId("watchlist-row-NVDA")).toBeNull());
+    expect(selectionStore.getState().selected).toBe("MSFT");
+    expect(screen.getByTestId("watchlist-row-MSFT")).toHaveAttribute("data-selected", "true");
+    await waitFor(() =>
+      expect(screen.getByTestId("main-chart")).toHaveAttribute("data-ticker", "MSFT"),
+    );
   });
 
   it("keeps the Phase 3 chat slot empty", async () => {
