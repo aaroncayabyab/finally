@@ -1,41 +1,60 @@
 ---
 phase: 01-backend-trading-api
-verified: 2026-12-15T16:10:00Z
-status: gaps_found
-score: 4/5 must-haves verified
-covered_files: [".planning/phases/01-backend-trading-api/01-01-PLAN.md",".planning/phases/01-backend-trading-api/01-01-SUMMARY.md",".planning/phases/01-backend-trading-api/01-02-PLAN.md",".planning/phases/01-backend-trading-api/01-02-SUMMARY.md",".planning/phases/01-backend-trading-api/01-03-PLAN.md",".planning/phases/01-backend-trading-api/01-03-SUMMARY.md",".planning/phases/01-backend-trading-api/01-04-PLAN.md",".planning/phases/01-backend-trading-api/01-04-SUMMARY.md",".planning/phases/01-backend-trading-api/01-05-PLAN.md",".planning/phases/01-backend-trading-api/01-05-SUMMARY.md",".planning/phases/01-backend-trading-api/01-06-PLAN.md",".planning/phases/01-backend-trading-api/01-06-SUMMARY.md",".planning/phases/01-backend-trading-api/01-07-PLAN.md",".planning/phases/01-backend-trading-api/01-07-SUMMARY.md","backend/app/__init__.py","backend/app/api/__init__.py","backend/app/api/deps.py","backend/app/api/errors.py","backend/app/api/portfolio.py","backend/app/api/schemas.py","backend/app/api/system.py","backend/app/api/watchlist.py","backend/app/database/__init__.py","backend/app/database/schema.sql","backend/app/errors.py","backend/app/main.py","backend/app/market/__init__.py","backend/app/market/__main__.py","backend/app/market/cache.py","backend/app/market/demo.py","backend/app/market/factory.py","backend/app/market/interface.py","backend/app/market/massive_source.py","backend/app/market/models.py","backend/app/market/seeds.py","backend/app/market/simulator.py","backend/app/market/stream.py","backend/app/market/tickers.py","backend/app/services/__init__.py","backend/app/services/portfolio.py","backend/app/services/pricing.py","backend/app/services/snapshots.py","backend/app/services/trading.py","backend/app/services/valuation.py","backend/app/tasks/__init__.py","backend/app/tasks/periodic.py","backend/pyproject.toml","backend/uv.lock"]
-covered_digest: "v4:sha256:be0275a310b69ce9b2f1998693533a203f0b185a36f15666164412889c0e6fd6"
+verified: 2026-12-15T18:40:00Z
+status: human_needed
+score: 5/5 must-haves verified
+covered_files: [".planning/phases/01-backend-trading-api/01-01-PLAN.md",".planning/phases/01-backend-trading-api/01-01-SUMMARY.md",".planning/phases/01-backend-trading-api/01-02-PLAN.md",".planning/phases/01-backend-trading-api/01-02-SUMMARY.md",".planning/phases/01-backend-trading-api/01-03-PLAN.md",".planning/phases/01-backend-trading-api/01-03-SUMMARY.md",".planning/phases/01-backend-trading-api/01-04-PLAN.md",".planning/phases/01-backend-trading-api/01-04-SUMMARY.md",".planning/phases/01-backend-trading-api/01-05-PLAN.md",".planning/phases/01-backend-trading-api/01-05-SUMMARY.md",".planning/phases/01-backend-trading-api/01-06-PLAN.md",".planning/phases/01-backend-trading-api/01-06-SUMMARY.md",".planning/phases/01-backend-trading-api/01-07-PLAN.md",".planning/phases/01-backend-trading-api/01-07-SUMMARY.md",".planning/phases/01-backend-trading-api/01-08-PLAN.md",".planning/phases/01-backend-trading-api/01-08-SUMMARY.md","backend/app/__init__.py","backend/app/api/__init__.py","backend/app/api/deps.py","backend/app/api/errors.py","backend/app/api/portfolio.py","backend/app/api/schemas.py","backend/app/api/system.py","backend/app/api/watchlist.py","backend/app/database/__init__.py","backend/app/database/schema.sql","backend/app/errors.py","backend/app/main.py","backend/app/market/__init__.py","backend/app/market/__main__.py","backend/app/market/cache.py","backend/app/market/demo.py","backend/app/market/factory.py","backend/app/market/interface.py","backend/app/market/massive_source.py","backend/app/market/models.py","backend/app/market/seeds.py","backend/app/market/simulator.py","backend/app/market/stream.py","backend/app/market/tickers.py","backend/app/services/__init__.py","backend/app/services/portfolio.py","backend/app/services/pricing.py","backend/app/services/snapshots.py","backend/app/services/trading.py","backend/app/services/valuation.py","backend/app/tasks/__init__.py","backend/app/tasks/periodic.py","backend/pyproject.toml","backend/tests/api/test_trade_routes.py","backend/tests/services/test_trading.py","backend/uv.lock"]
+covered_digest: "v4:sha256:5482628a7cdd8e207eef59e5935a26f96868b37d5184da86554bb4c8a61369b9"
 behavior_unverified: 0
 overrides_applied: 0
-gaps:
-  - truth: "Trade rejections return 400 (insufficient cash or shares, no price) or 422 (bad ticker, side or quantity) and never 500 (ROADMAP SC1; PORT-06; plan 01-05 truth 'Trade rejections return 400 with Insufficient cash / Insufficient shares ...')"
-    status: partial
-    reason: "A well-formed quantity of 1e24 or more (buy or sell) raises decimal.InvalidOperation inside apply_trade and the API returns 500 {\"detail\":\"Internal server error\"}. Reproduced live: q=5e23 -> 400 Insufficient cash / Insufficient shares; q=1e24 and q=1e30 -> 500 for both sides. By PLAN.md §8 these requests are insufficient-cash / insufficient-shares rejections (400) or an invalid quantity (422); 500 is not in the contract. No data is written (the transaction rolls back and the lock is released), so this is a status-code contract break, not corruption."
-    artifacts:
-      - path: "backend/app/api/schemas.py"
-        issue: "TradeRequest.quantity (line 25) has gt=0 but no upper bound, so 1e24+ passes validation"
-      - path: "backend/app/services/trading.py"
-        issue: "line 78: (quantity * fill).quantize(CENT, ROUND_HALF_UP) overflows the default 28-digit Decimal context for products >= ~1e26, before the buy/sell branch, so sells fail too"
-    missing:
-      - "Upper bound on TradeRequest.quantity (le=MAX_QUANTITY, e.g. 1_000_000_000) so the request fails as 422 before Decimal arithmetic"
-      - "Second layer in apply_trade / Portfolio.trade: reject quantity > MAX_QUANTITY as TradeRejected ('Insufficient cash' for buy, 'Insufficient shares' for sell) for callers that bypass TradeRequest (the Phase 3 chat executor will reuse this path)"
-      - "Regression cases in test_malformed_trades_are_422 / the trade-route tests: buy and sell with quantity=1e24"
+re_verification:
+  previous_status: gaps_found
+  previous_score: 4/5
+  gaps_closed:
+    - "Trade rejections return 400 or 422 and never 500 (CR-01: quantity >= 1e24 returned 500)"
+  gaps_remaining: []
+  regressions: []
+human_verification:
+  - test: "Decision D-1 (formerly review WR-01, cent-rounding drift): accept or fix per-trade cent rounding of cash"
+    expected: "Either record the drift as accepted (extends AR-01 / T-01-13 in 01-SECURITY.md) or schedule keeping cash at 6 decimals so total value is invariant under a trade"
+    why_human: "A product/accounting policy call. Plan 01-04 specifies cent rounding explicitly, so it does not break a must-have, but it contradicts PLAN.md section 7's remark that trades do not change total value (up to about half a cent per trade, only with tiny fractional quantities)"
+  - test: "Decision D-2 (review WR-02, DNS rebinding past the same-origin guard): add a Host allowlist or accept the residual risk"
+    expected: "Either a decision to add a Host allowlist (localhost, 127.0.0.1, [::1], plus FINALLY_ALLOWED_ORIGINS hosts) or an explicit acceptance"
+    why_human: "Security-posture trade-off on an approved deviation (D-01) that is not in PLAN.md. Classic cross-origin CSRF is blocked; a rebinding page that controls the Host header is not"
+  - test: "Decision D-3 (new review WR-01): where to settle the Portfolio.trade contract for the Phase 3 chat executor"
+    expected: "Either correct the Portfolio.trade docstring now to say callers must pass TradeRequest-validated input, or harden apply_trade to reject zero, negative, NaN and over-precise quantities, or carry it explicitly into the Phase 3 plan (CHAT-04). My recommendation: fix the docstring now (one comment) and carry the validation requirement into Phase 3 planning"
+    why_human: "The code path is unreachable in Phase 1 (only POST /api/portfolio/trade calls Portfolio.trade, behind TradeRequest), so no must-have is affected. The choice is about which phase owns the contract, and the docstring currently invites a Phase 3 implementer to skip validation"
 ---
 
 # Phase 1: Backend Trading API Verification Report
 
 **Phase Goal:** A user (or script) can trade, manage the watchlist, reset the account and read portfolio history over HTTP. Every PLAN.md §7-8 rule is enforced by one shared service layer, and the price stream keeps ticking throughout.
-**Verified:** 2026-12-15T16:10:00Z
-**Status:** gaps_found
-**Re-verification:** No, initial verification
+**Verified:** 2026-12-15T18:40:00Z
+**Status:** human_needed
+**Re-verification:** Yes, after gap closure plan 01-08
 
 ## Summary
 
-The phase is substantially achieved. Trading, watchlist, reset, history, snapshots and cleanup all work over HTTP through one `Portfolio` service. I confirmed this by driving the real app through `TestClient` with a temp database and the live simulator, not by reading SUMMARY.md. The 294-test suite passes and `ruff check` / `ruff format --check` are clean.
+The one gap from the first report (CR-01, quantity of 1e24 or more returned HTTP 500) is closed in the code, and I confirmed it by driving the real app, not by reading SUMMARY.md. All five ROADMAP success criteria are now verified and nothing regressed. All 26 phase requirements are satisfied.
 
-One defect breaks a stated contract. Code-review finding CR-01 reproduces: a trade quantity of 1e24 or more returns **500** instead of the 400/422 required by PLAN.md §8, ROADMAP SC1 and requirement PORT-06. I count it as a gap, not a warning, because it falsifies the literal text of SC1 for a reachable input and Phase 3 will route LLM-proposed quantities through the same path. The fix is small (see Gaps).
+The status is `human_needed` only because three decisions are outstanding and the verification rules do not allow `passed` while human items exist. None is a must-have failure and none blocks the phase goal. Two are carried over unchanged from the first report (cent-rounding drift, DNS rebinding). The third is the new incremental-review warning (WR-01 in 01-REVIEW.md), which I weigh below.
 
-WR-01 (cent rounding drift) and WR-02 (DNS rebinding) are real and reproduced, but neither defeats a must-have as written. They are reported below as warnings that need a human decision.
+## Gap-closure verification (CR-01)
+
+Production diff of plan 01-08 is three files (`schemas.py`, `trading.py`, `portfolio.py`, +22/-5 lines). I read each.
+
+| Check | Evidence | Status |
+|-------|----------|--------|
+| Cap defined once and shared | `trading.py:27` `MAX_QUANTITY = 1_000_000_000` (int); `schemas.py:8` imports it | ✓ |
+| HTTP layer bound | `schemas.py:25` `Field(gt=0, le=MAX_QUANTITY, allow_inf_nan=False, strict=True)` | ✓ |
+| Service layer guard | `trading.py:77-78` first statement of `apply_trade` raises `TradeRejected` before the account read or any Decimal multiply | ✓ |
+| Live probe, buy and sell at 1e9, 999999999.9999 | 400 `Insufficient cash` / `Insufficient shares` (reaches the cash and share checks, no crash) | ✓ |
+| Live probe, buy and sell at 1000000000.0001, 1e20, 5e23, 1e24, 1e30, integer 10**24, 1e308 | 422 `{"detail": "quantity: Input should be less than or equal to 1000000000"}`, never 500 | ✓ |
+| Live probe, 0, -1, 0.00001, `"1e24"` string, null | 422 | ✓ |
+| Service-level probe: `Portfolio.trade(..., Decimal("1e24"))` buy and sell | `TradeRejected` (`Insufficient cash` / `Insufficient shares`); a normal buy right after succeeds, so the lock and transaction were released | ✓ |
+| Regression tests exist and pass | `test_malformed_trades_are_422[oversize-*]`, `test_oversize_quantity_is_422_naming_the_quantity`, `test_quantity_at_the_cap_passes_validation`, `test_oversize_quantity_is_rejected_before_decimal_arithmetic`, `test_quantity_one_step_above_the_cap_is_rejected_even_with_cash`, `test_portfolio_rejects_an_oversize_quantity_and_stays_usable` | ✓ |
+
+The first report asked for both layers (422 at the schema, `TradeRejected` in the service). Both are present.
 
 ## Goal Achievement
 
@@ -43,71 +62,43 @@ WR-01 (cent rounding drift) and WR-02 (DNS rebinding) are real and reproduced, b
 
 | # | Truth | Status | Evidence |
 |---|-------|--------|----------|
-| 1 | Buy/sell via `POST /api/portfolio/trade` at the cent-rounded cached price; `GET /api/portfolio` shows correct cash, quantity, weighted avg cost, unrealized P&L; a position disappears at zero; rejections are 400 (cash/shares/no price) or 422 (ticker/side/quantity); every error including unknown `/api/*` has a `{"detail": str}` body | ✗ FAILED (partial) | Live probe: buy 10 AAPL @189.94 -> cash 8100.6; portfolio shows qty 10, avg 189.94, P&L 0.0; sell 3 then 7 -> positions `[]`, cash 10000.0. 400 "Insufficient cash" / "Insufficient shares" / "No price available for ZZZZ"; 422 for TOOLONGX, side "hold", qty 0, qty 0.00001; unknown `/api/nope` with `Accept: text/html` -> JSON 404 `{"detail":"Not Found"}`. **Fails** at quantity >= 1e24: 500 (see Gaps) |
-| 2 | Add a normalized/validated ticker (duplicate is a no-op), remove one (204 or 404); a new ticker streams immediately; a held ticker keeps streaming after removal or when bought unwatched | ✓ VERIFIED | `POST " pypl "` -> 200 entry with price 125.64 immediately; duplicate -> 200 same entry; `DELETE pypl` -> 204 then 404 `"PYPL is not on the watchlist"`; bad ticker -> 422. After buy 2 PYPL then removing it from the watchlist, `"PYPL" in market_source.get_tickers()` and in the cache stayed True; after selling it dropped. AAPL bought, removed from watchlist: still priced |
-| 3 | Reset returns $10,000, no positions, default watchlist in PLAN order, one snapshot; history <= 500 time-spaced points oldest first incl. first and latest; snapshots every 60 s and after each trade; skipped (null total) when a held ticker is unpriced; cleanup thins by tier and is idempotent | ✓ VERIFIED | Reset probe: 200 `{cash 10000.0, positions []}`, watchlist `AAPL,GOOGL,MSFT,AMZN,TSLA,NVDA,META,JPM,V,NFLX`, history exactly 1 point. 3 trades -> 3 snapshots. `test_history_is_capped_at_500_points_spaced_by_time`, `test_snapshots_are_recorded_every_interval`, `test_an_unpriced_holding_skips_the_snapshot_until_it_is_priced`, `test_a_second_cleanup_deletes_nothing`, `test_cleanup_deletes_exactly_what_keep_ids_drops`, `test_cleanup_runs_at_startup` pass; `snapshots.py` tiers (1 d / 7 d / 30 d, 600/3600/86400 s UTC slots) read and match PLAN §7 |
-| 4 | Two overlapping trades never both pass the same cash/share check; SSE keeps ticking ~500 ms while trades/resets/snapshots run and serializes each tick once however many clients | ✓ VERIFIED | `_trade_unit` runs under `transaction()` = `BEGIN IMMEDIATE` plus one `asyncio.Lock`. `test_begin_immediate_alone_serializes_overlapping_buys` (20 threads, no asyncio lock: exactly 5 of 20 succeed, cash 50.0), `test_overlapping_portfolio_buys_never_overdraw_cash`, `test_slow_database_work_does_not_stall_the_loop_or_the_stream` (1 s DB unit, max loop gap < 0.2 s, stream delivers) pass. Live SSE: 6 events in 2.39 s (~0.5 s tick) with a reset just before. `stream.current_event` memoizes per cache version; `test_many_streams_share_one_serialization_per_version` passes |
-| 5 | Server runs on runtime deps only (no `rich`), with or without a frontend build; export served at `/` with `/api/*` taking precedence; DB path configurable and tests never touch `db/finally.db`; invalid Massive key logged as auth/config error | ✓ VERIFIED | `test_server_modules_import_without_rich` (fresh interpreter, `sys.modules['rich']=None`) passes; `rich` only in the dev group of `pyproject.toml`. Probe with a built dir: `GET /` -> 200 HTML, `/api/zzz` -> JSON 404; without a build: starts, logs "serving the API only". `FINALLY_DB_PATH` honored; autouse isolation fixture; `/Users/.../finally/db/` holds only `.gitkeep`. `massive_source.py:218-219` logs ERROR naming `MASSIVE_API_KEY` on 401; 403/429/other have distinct messages (caplog tests pass) |
+| 1 | Buy/sell via `POST /api/portfolio/trade` at the cent-rounded cached price; `GET /api/portfolio` shows correct cash, quantity, weighted avg cost, unrealized P&L; a position disappears at zero; rejections are 400 (cash/shares/no price) or 422 (ticker/side/quantity); every error including unknown `/api/*` has a `{"detail": str}` body | ✓ VERIFIED (was ✗ partial) | Re-probed live: buy 10 AAPL @190.00 -> cash 8100.0, portfolio qty 10, avg 190.0, P&L 0.0, total 10000.0; sell 10 -> 200 and positions `[]`. Oversize quantities now 422/400 as tabulated above, never 500. Unknown `/api/nope` with `Accept: text/html` -> JSON `{"detail":"Not Found"}`. Earlier probes (400 no price for ZZZZ, 422 for bad ticker/side) covered by the passing suite |
+| 2 | Add a normalized ticker (duplicate no-op), remove one (204 or 404); new ticker streams immediately; held ticker keeps streaming after removal | ✓ VERIFIED | Re-probed: `POST " pypl "` -> `{"ticker":"PYPL","price":125.64,...}`; `DELETE` -> 204 then 404. Held-ticker tests (`PORT-08`) in the suite pass; no code in this area changed in 01-08 |
+| 3 | Reset returns $10,000, no positions, default watchlist in PLAN order, one snapshot; history <= 500 time-spaced points; snapshots every 60 s and after each trade; skipped on unpriced holding; cleanup thins by tier and is idempotent | ✓ VERIFIED | Re-probed reset: `{cash_balance 10000.0, positions []}`; history had 2 points after buy + sell (one per trade). Snapshot, history and cleanup tests pass; those modules are untouched since the first verification |
+| 4 | Overlapping trades never both pass the same check; SSE keeps ticking while trades/resets/snapshots run and serializes each tick once | ✓ VERIFIED | Concurrency, loop-gap and shared-serialization tests pass in the full suite (315 passed). `Portfolio.trade` lock/transaction structure unchanged; the new guard raises before the transaction does any work and a test confirms the lock is released afterwards |
+| 5 | Runtime deps only (no `rich`), with or without a frontend build; `/api/*` takes precedence; DB path configurable and tests never touch `db/finally.db`; invalid Massive key logged as auth/config error | ✓ VERIFIED | No change since first verification; `test_server_modules_import_without_rich` and the Massive logging tests pass; `db/` still holds only `.gitkeep` |
 
-**Score:** 4/5 roadmap truths verified (0 present, behavior-unverified). All plan-level truths (01-01 through 01-07 frontmatter) were also checked; the only failing one is the same root cause as SC1 (plan 01-05 truth 2).
+**Score:** 5/5 roadmap truths verified (0 present, behavior-unverified).
 
-### Plan-level truths spot-checked beyond the roadmap
+### Plan-level truths and regression check
 
-| Truth (plan) | Status | Evidence |
-|--------------|--------|----------|
-| Trade, cash/share check, snapshot in one BEGIN IMMEDIATE transaction on a worker thread (01-01, 01-07) | ✓ VERIFIED | `portfolio.py:128-138` `_trade_unit` = `apply_trade` + `_record_snapshot` in one `transaction()`; `test_a_rejected_trade_records_no_snapshot` |
-| Cross-origin / `null` Origin rejected 403 on trade, watchlist POST/DELETE, reset (D-01) | ✓ VERIFIED | Probe: `Origin: http://evil.example` -> 403; `Origin: null` on reset -> 403; header-less requests pass. Same-site-by-Host check as specified (see WR-02) |
-| Unpriced holding: price fields and totals are null, never 0 (01-06 prohibition) | ✓ VERIFIED | `valuation.py:71-72, 104-105`; snapshot skipped when total is None |
-| Reset holds the Portfolio lock; trade racing reset lands wholly before or after | ✓ VERIFIED | `portfolio.py:209-212`; `test_a_trade_racing_a_reset_lands_entirely_before_or_after_it` passes |
-| Shutdown cancels and awaits both background tasks before stopping the source | ✓ VERIFIED | `main.py:88-91`; `test_shutdown_stops_background_tasks_before_the_source` |
-| Backstop truth: `get_portfolio` / history read cash+positions / all rows in one read transaction | ✓ VERIFIED | Direct probe: a reader in `read_transaction()` read cash 9900.0, a writer committed a 2-share buy, the reader then read qty 1.0 (pre-trade snapshot, consistent) |
-| Backstop truth: cancelling the Massive source mid-poll ends cleanly via `stop()` | ✓ VERIFIED | Direct probe: `MockTransport` handler hung 30 s; `stop()` returned within 3 s, `is_running` False, `_mode`/`_backoff` unchanged, second `stop()` safe |
-| Backstop truth: frontend-presence checked once in `create_app()`; `/api/*` JSON with or without build | ✓ VERIFIED | `main.py:107-113`; both configurations probed |
-| Backstop truth: watchlist listing reads tickers once then the cache on the loop | ✓ VERIFIED | `portfolio.py:243-250` (one `to_thread`, then synchronous `_entry`) |
+All plan-level truths from the first report (01-01 through 01-07) were re-checked by the full suite and are unchanged. The diff of 01-08 touches only the trade-quantity path. Plan 01-08's own truths (cap shared, 422 at HTTP, `TradeRejected` in service, boundary values on each side) are verified above.
 
 ### Required Artifacts
 
-| Artifact | Expected | Status | Details |
-|----------|----------|--------|---------|
-| `backend/app/services/portfolio.py` (300 lines) | Single write path, lock, to_thread units, post-commit sync, reset, history, cleanup | ✓ VERIFIED | All methods present and exercised by probes and tests |
-| `backend/app/services/trading.py` | Decimal trade rules | ⚠️ DEFECT | Correct for in-range input; overflows at product >= ~1e26 (CR-01) |
-| `backend/app/services/valuation.py` | Null-propagating valuation | ✓ VERIFIED | |
-| `backend/app/services/snapshots.py` | `keep_ids`, `downsample_by_time` | ✓ VERIFIED | |
-| `backend/app/tasks/periodic.py` | `run_periodic` | ✓ VERIFIED | Logs and continues on exception; CancelledError propagates |
-| `backend/app/api/{portfolio,watchlist,system,errors,deps,schemas}.py` | Routes, error format, guard, models | ✓ VERIFIED | `schemas.py` lacks the quantity upper bound (CR-01) |
-| `backend/app/database/__init__.py` | `transaction()`, `read_transaction()`, path config, PLAN-order seed | ✓ VERIFIED | |
-| `backend/app/main.py` | `create_app`, lifespan-owned tasks, static serving | ✓ VERIFIED | |
-| `backend/app/market/{stream,massive_source}.py`, `demo.py`, `pyproject.toml` | FIX-02/03/04 | ✓ VERIFIED | |
+| Artifact | Status | Details |
+|----------|--------|---------|
+| `backend/app/services/trading.py` | ✓ VERIFIED (was DEFECT) | `MAX_QUANTITY` plus first-statement guard; arithmetic unchanged for in-range input |
+| `backend/app/api/schemas.py` | ✓ VERIFIED (was missing bound) | `le=MAX_QUANTITY` present |
+| `backend/app/services/portfolio.py` | ✓ VERIFIED | Docstring updated (see D-3 on its wording); logic unchanged |
+| All other artifacts from the first report | ✓ VERIFIED | Unchanged |
 
 ### Key Link Verification
 
-| From | To | Via | Status |
-|------|----|-----|--------|
-| `api/portfolio.py` | `Portfolio.trade` | `execute_trade` awaits `portfolio.trade(...)` | WIRED |
-| `Portfolio` | `transaction()` / `apply_trade` | `_trade_unit` | WIRED |
-| `Portfolio` | `sync_priced_tickers` | `_sync_priced_tickers` after every commit (trade, add, remove, reset) | WIRED |
-| `main.lifespan` | `Portfolio` + `run_periodic` | `record_snapshot` every 60 s, `cleanup_snapshots` at start then hourly | WIRED |
-| `main.create_app` | error handlers, routers, catch-all, `app.frontend` | registration order verified (API first, catch-all last) | WIRED |
-| `api/*` mutating routes | `require_same_origin` | `dependencies=[Depends(...)]` on trade, reset, watchlist POST and DELETE | WIRED |
-| `Portfolio.cleanup/get_history` | `keep_ids` / `downsample_by_time` | direct calls | WIRED |
+Unchanged and still WIRED: `api/portfolio.py:28` -> `Portfolio.trade` -> `_trade_unit` -> `apply_trade` (`portfolio.py:136`). `schemas.py` -> `trading.MAX_QUANTITY` import (no circular import: the full suite and live app both start).
 
 ### Data-Flow Trace (Level 4)
 
-| Artifact | Data | Source | Real data | Status |
-|----------|------|--------|-----------|--------|
-| `GET /api/portfolio` | positions, cash, prices | SQLite read transaction + `PriceCache` | Yes (probed: values change with trades) | ✓ FLOWING |
-| `GET /api/watchlist` | prices | `PriceCache` entries from the simulator | Yes (live 189.94 etc.) | ✓ FLOWING |
-| `GET /api/portfolio/history` | snapshots | `portfolio_snapshots` rows written by trade/reset/recorder | Yes (3 trades -> 3 rows) | ✓ FLOWING |
-| `/api/stream/prices` | full price state | `PriceCache.snapshot()` per version | Yes (10 tickers, ~0.5 s ticks) | ✓ FLOWING |
+Re-probed `GET /api/portfolio` after a trade: values change with the trade (cash 10000 -> 8100, position appears and then disappears). `GET /api/portfolio/history` grew by one row per trade. ✓ FLOWING. Other flows unchanged.
 
 ### Behavioral Spot-Checks
 
 | Behavior | Command | Result | Status |
 |----------|---------|--------|--------|
-| Full suite | `uv run --locked pytest -q` | 294 passed | ✓ PASS |
+| Full suite | `cd backend && .venv/bin/python -m pytest -q` | 315 passed | ✓ PASS |
 | Lint / format | `ruff check .`, `ruff format --check .` | clean, 59 files formatted | ✓ PASS |
-| End-to-end trade/watchlist/reset/history over HTTP | scratch `TestClient` probe against the real app | all as in the Truths table | ✓ PASS |
-| Oversized quantity | same probe, `quantity` 1e9, 1e20, 1e23, 5e23, 1e24, 1e30 | 400 for <= 5e23, **500 for 1e24 and 1e30** (buy and sell) | ✗ FAIL |
+| Oversize quantity over HTTP | scratch `TestClient` probe, both sides, 9 magnitudes | 400 at the cap, 422 above it, no 500 | ✓ PASS |
+| Oversize quantity at service layer | scratch `Portfolio.trade` probe with `Decimal("1e24")` | `TradeRejected`, next trade succeeds | ✓ PASS |
 
 ### Probe Execution
 
@@ -115,64 +106,60 @@ Step 7c: SKIPPED. No `probe-*.sh` scripts exist or are declared by the plans.
 
 ### Requirements Coverage
 
-All 26 IDs in the prompt appear in at least one plan's `requirements:` frontmatter, and `REQUIREMENTS.md` maps exactly these 26 to Phase 1. No orphaned requirements.
+Every ID in the phase list appears in at least one plan's `requirements:` frontmatter (01-01 to 01-08), and `REQUIREMENTS.md` maps exactly these 26 IDs to Phase 1. No orphans.
 
-| Requirement | Source Plan(s) | Status | Evidence |
-|-------------|----------------|--------|----------|
-| FIX-01 | 01-01 | ✓ SATISFIED | Fresh-DB and reset watchlist in PLAN order (probe + `test_fresh_database_is_created_and_seeded`) |
-| FIX-02 | 01-02 | ✓ SATISFIED | 401/403/429/other log classification, caplog tests, key never logged |
-| FIX-03 | 01-02 | ✓ SATISFIED | `current_event` memoized per version; no per-client snapshot copy |
-| FIX-04 | 01-02 | ✓ SATISFIED | `test_server_modules_import_without_rich`; rich is dev-only |
-| FOUND-01 | 01-05 | ✓ SATISFIED | `{"detail": str}` for 422, 400, 404, 403, 500 and unknown `/api/*` |
-| FOUND-02 | 01-01, 01-04, 01-07 | ✓ SATISFIED | `BEGIN IMMEDIATE` plus thread-level concurrency test |
-| FOUND-03 | 01-01, 01-04 | ✓ SATISFIED | `to_thread` everywhere; loop-gap test |
-| FOUND-04 | 01-01 | ✓ SATISFIED | `FINALLY_DB_PATH`, Docker default, isolation fixture, `db/` untouched |
-| FOUND-05 | 01-05 | ✓ SATISFIED | Probed with and without a build |
-| FOUND-06 | 01-01, 01-06, 01-07 | ✓ SATISFIED | All writes through `Portfolio`; priced set re-synced after each commit. (IN-01: a sync failure after commit would 500 a committed write; unlikely, see Info) |
-| PORT-01 | 01-06 | ✓ SATISFIED | Shape and nulls verified |
-| PORT-02 | 01-01, 01-04, 01-05 | ✓ SATISFIED | Trade response shape matches PLAN §8 |
-| PORT-03 | 01-01, 01-04 | ✓ SATISFIED | Position deleted at zero |
-| PORT-04 | 01-01, 01-04 | ✓ SATISFIED | Weighted average on buy, unchanged on sell; concurrent-avg test |
-| PORT-05 | 01-01, 01-04 | ✓ SATISFIED | Fill = `round(price, 2)`, the SSE value |
-| PORT-06 | 01-04, 01-05 | ✗ BLOCKED (partial) | 400/422 correct for all tested ranges **except** quantity >= 1e24, which returns 500 (CR-01) |
-| PORT-07 | 01-07 | ✓ SATISFIED | Reset probed; race test passes |
-| PORT-08 | 01-06 | ✓ SATISFIED | Held ticker stays priced; probed both ways |
-| WATCH-01 | 01-06 | ✓ SATISFIED | |
-| WATCH-02 | 01-06 | ✓ SATISFIED | Normalized, validated, duplicate no-op (IN-04: extra JSON keys accepted on this route) |
-| WATCH-03 | 01-06 | ✓ SATISFIED | Simulator prices it immediately; Massive-null path covered by tests |
-| WATCH-04 | 01-06 | ✓ SATISFIED | 204 then 404 |
-| SNAP-01 | 01-03, 01-07 | ✓ SATISFIED | After every trade and every 60 s |
-| SNAP-02 | 01-06, 01-07 | ✓ SATISFIED | Skip and null total on unpriced holding |
-| SNAP-03 | 01-03, 01-07 | ✓ SATISFIED | |
-| SNAP-04 | 01-03, 01-07 | ✓ SATISFIED | |
+| Requirement | Source Plan(s) | Status |
+|-------------|----------------|--------|
+| FIX-01 | 01-01 | ✓ SATISFIED |
+| FIX-02, FIX-03, FIX-04 | 01-02 | ✓ SATISFIED |
+| FOUND-01 | 01-05 | ✓ SATISFIED |
+| FOUND-02 | 01-01, 01-04, 01-07 | ✓ SATISFIED |
+| FOUND-03 | 01-01, 01-04 | ✓ SATISFIED |
+| FOUND-04 | 01-01 | ✓ SATISFIED |
+| FOUND-05 | 01-05 | ✓ SATISFIED |
+| FOUND-06 | 01-01, 01-06, 01-07 | ✓ SATISFIED |
+| PORT-01 | 01-06 | ✓ SATISFIED |
+| PORT-02 | 01-01, 01-04, 01-05, 01-08 | ✓ SATISFIED |
+| PORT-03, PORT-04, PORT-05 | 01-01, 01-04 | ✓ SATISFIED |
+| PORT-06 | 01-04, 01-05, 01-08 | ✓ SATISFIED (was BLOCKED partial; now 400/422 for every quantity, including 1e24+) |
+| PORT-07 | 01-07 | ✓ SATISFIED |
+| PORT-08 | 01-06 | ✓ SATISFIED |
+| WATCH-01 to WATCH-04 | 01-06 | ✓ SATISFIED |
+| SNAP-01 | 01-03, 01-07 | ✓ SATISFIED |
+| SNAP-02 | 01-06, 01-07 | ✓ SATISFIED |
+| SNAP-03, SNAP-04 | 01-03, 01-07 | ✓ SATISFIED |
+
+Housekeeping for the orchestrator: the traceability rows for all 26 IDs in `REQUIREMENTS.md` still read `Gaps Found` (reverted after the first report). They can now move to Complete.
 
 ### Anti-Patterns Found
 
-No `TBD`/`FIXME`/`XXX`/`TODO` or placeholder markers in `backend/app`. The only grep hit is the string `"HACK"` used as test data in `tests/market/test_contract.py:55`. No stubs, no hardcoded-empty data flowing to responses.
+No `TBD`, `FIXME` or `XXX` markers in the files changed by 01-08 or elsewhere in `backend/app`. No stubs. No hardcoded-empty data flowing to responses.
 
 ### Code-review findings weighed against the contract
 
-| ID | Reproduced | Defeats a must-have or the §8 status-code contract? | Verdict |
-|----|-----------|------------------------------------------------------|---------|
-| CR-01 | Yes (1e24 and 1e30, buy and sell -> 500) | **Yes.** ROADMAP SC1, PORT-06 and plan 01-05's rejection truth promise 400/422 and PLAN §8 lists no 500 for trades. The request is an insufficient-cash/shares rejection in substance. No state is corrupted. | **GAP (blocker for sign-off)** |
-| WR-01 | Yes (100 buys of 0.0001 AAPL @149.99: cash 9999.00, total value 10000.50, P&L 0.00; one sell -> cash 10000.50, +$0.50 from nothing) | No. Plan 01-04 explicitly specifies "quantity × fill rounded half-up to the cent" and `01-SECURITY.md` records sub-cent rounding as accepted risk AR-01 / T-01-13. It does contradict PLAN §7's remark that trades "don't change total value". | **WARNING, needs a human decision** |
-| WR-02 | Yes (`Origin: http://evil.example:8000` + `Host: evil.example:8000` -> reset 200; plain foreign Origin -> 403) | No. D-01 is an approved deviation that is not in PLAN.md, and its stated rule is Origin == Host, which is what is built and tested. Classic CSRF is blocked; DNS rebinding is not. | **WARNING, needs a human decision** |
-| IN-01 .. IN-08 | Not individually reproduced | No. None contradicts a must-have. IN-03 (no history point on a first launch until the first 60 s tick) is asserted by an existing test and PLAN only requires the starting point after reset. IN-01 and IN-02 are robustness edge cases. | Info |
+The incremental review (01-REVIEW.md) reports 0 critical, 1 warning, 2 info, and confirms CR-01 resolved. I reproduced its probes independently.
 
-All 11 review findings are still `open` in `01-REVIEW-DISPOSITION.md`; none has been fixed.
+| ID | Reproduced | Affects the phase goal? | Verdict |
+|----|-----------|--------------------------|---------|
+| WR-01 (new): `Portfolio.trade` docstring says the Phase 3 chat executor may skip `TradeRequest`, but `apply_trade` guards only the upper bound | Yes. At the service layer, `Decimal("-100")` buy is accepted and raises cash from 9,810.00 to 28,810.00; zero and NaN raise `InvalidOperation` | **No.** The only caller of `Portfolio.trade` in the codebase is `api/portfolio.py:28`, behind `TradeRequest` (gt=0, finite, 4 dp, le cap). Phase 1's goal is HTTP-level, and over HTTP every one of these inputs is 422 (probed: 0, -1, 0.00001, non-numeric). The hazard exists only for a future non-HTTP caller. Plan 01-08's threat T-01-27 already assigns that contract to Phase 3 ("Phase 3 must validate each LLM trade with TradeRequest.model_validate"), and Phase 3 requirement CHAT-04 requires the same validation as manual trades | **WARNING, belongs to Phase 3 for the real fix.** The misleading docstring is a Phase 1 artifact, so I recommend correcting it now (decision D-3) |
+| IN-01 (new): cap guarantee assumes fills below about $1e16 | Not reproduced (unreachable: simulator and Massive prices are far below that) | No | Info |
+| IN-02 (new): oversize reuses "Insufficient cash/shares"; one test pins it where false | Yes, by reading | No. Deliberate choice in 01-08, true in every reachable account state | Info |
 
-### Human Decisions Requested (non-blocking)
+Note on `01-REVIEW-DISPOSITION.md`: the incremental review reused the ids WR-01, IN-01 and IN-02, and the disposition gate replaced the earlier open findings that carried those ids. Those earlier findings were not fixed and are not lost: the old WR-01 (cent-rounding drift) is carried here as decision D-1, and WR-02 (DNS rebinding) is carried as D-2. The old IN-01 (an exception in the post-commit price sync would 500 an already-committed write) and old IN-02 (`transaction()` ROLLBACK masking) are low-severity robustness items that I did not re-verify in this pass; they remain open and no must-have depends on them. The disposition table lists them as replaced, so consider recording them as `deferred` by hand if they should be tracked.
 
-1. **WR-01 accounting drift.** Decide whether per-trade cent rounding is acceptable for a simulated-money portfolio piece (as AR-01 accepted for sub-cent trades) or whether cash should keep 6 decimals (the review's fix) so total value is invariant under a trade. The value created is at most about half a cent per trade, reachable only with tiny fractional quantities.
-2. **WR-02 DNS rebinding.** Decide whether to add a `Host` allowlist (`localhost`, `127.0.0.1`, `[::1]`, plus `FINALLY_ALLOWED_ORIGINS` hosts). PLAN §11 publishes the app only on `127.0.0.1` (the Docker scripts arrive in Phase 4), but under rebinding the browser sends an attacker-chosen Host header anyway, so the bind address does not help. This mainly affects Firefox/Safari users who visit a hostile page; Chromium's Local Network Access mitigates it.
+### Human Verification Required
+
+These are decisions, not test failures. Details are in the frontmatter `human_verification` list.
+
+1. **D-1, cent-rounding drift (old WR-01).** Accept per-trade cent rounding for a simulated-money portfolio piece, or keep cash at 6 decimals so total value is invariant under a trade. Reproduced earlier: 100 buys of 0.0001 AAPL at 149.99 leave cash 9999.00 and total 10000.50. Max about half a cent per trade, only with tiny fractional quantities. Plan 01-04 and `01-SECURITY.md` AR-01 / T-01-13 already accept sub-cent rounding.
+2. **D-2, DNS rebinding (WR-02).** Add a `Host` allowlist or accept. `Origin: http://evil.example:8000` with `Host: evil.example:8000` passes the same-origin guard. Plain foreign origins are blocked with 403 (re-probed: 403).
+3. **D-3, `Portfolio.trade` contract for Phase 3 (new WR-01).** Recommended: fix the docstring now and carry "validate each LLM trade with `TradeRequest`, map a validation error to a failed per-trade result" into the Phase 3 plan.
 
 ### Gaps Summary
 
-One gap, one root cause: `TradeRequest.quantity` has no upper bound, and `apply_trade` computes `(quantity * fill).quantize(CENT)` in Python's default 28-digit Decimal context before it branches on side. Any product of about 1e26 or more raises `decimal.InvalidOperation`, which the generic handler turns into a 500. Requests up to 5e23 correctly get 400. Fix by (1) bounding the quantity at validation so it fails as 422, and (2) rejecting oversize quantities inside `Portfolio.trade`/`apply_trade` as `TradeRejected`, since the Phase 3 chat executor reuses this path and an LLM-proposed huge quantity must become a per-trade `failed` result rather than an exception. Add buy and sell cases at 1e24 to the trade-route tests. This is a gap-closure change of a few lines and does not affect any other must-have, so the rest of the phase can be treated as accepted once it lands.
-
-No item is deferrable to a later phase: Phase 3's roadmap goal mentions reusing this path, not fixing it.
+No gaps. CR-01 is closed at both layers with live evidence and regression tests, the suite is green (315), lint and format are clean, and no earlier truth regressed. Phase 1 can be treated as achieved once the three decisions above are acknowledged. None needs to block Phase 2.
 
 ---
 
-_Verified: 2026-12-15T16:10:00Z_
+_Verified: 2026-12-15T18:40:00Z_
 _Verifier: Claude (gsd-verifier)_
