@@ -31,6 +31,9 @@ Telling the AI "buy 10 NVDA" and watching the trade execute, the position appear
 - ✓ Portfolio, trade (one transaction, every PLAN.md rule), history (≤500 time-spaced points), reset and watchlist CRUD endpoints with priced-ticker sync — Phase 1
 - ✓ Snapshots every 60 s and after each trade; tiered, idempotent snapshot cleanup at startup and hourly — Phase 1
 - ✓ One `{"detail": "..."}` error format with PLAN.md status codes; static frontend served from the same origin — Phase 1
+- ✓ Workstation UI in a modern fintech style: header (live total, cash, connection status, reset with confirmation), watchlist with flashing prices, change % and SVG sparklines, add/remove — Phase 2
+- ✓ Main chart for the selected ticker from the shared ring buffer; portfolio heatmap; P&L chart on a true time scale ending at the live total; positions table; trade bar — Phase 2
+- ✓ Loading, empty, disconnected and error states in every panel; reduced-motion support; static export served by FastAPI — Phase 2
 
 ### Active
 
@@ -42,22 +45,15 @@ Telling the AI "buy 10 NVDA" and watching the trade execute, the position appear
 - [ ] Clean 502/503/504 behaviour; nothing executed or stored on failure
 - [ ] Chat executor validates every LLM trade with `TradeRequest` and maps a validation error to a failed per-trade result (Phase 1 decision D-3; `Portfolio.trade` only bounds the upper quantity)
 
-**Frontend (PLAN.md §10), in a modern fintech style:**
-- [ ] Header: live total value, cash, connection status dot, reset with confirmation
-- [ ] Watchlist: live prices with flash animations, daily change %, SVG sparklines, add and remove
-- [ ] Main chart for the selected ticker, from the shared ring buffer
-- [ ] Portfolio heatmap (treemap) sized by weight, colored by P&L
-- [ ] P&L chart on a true time scale, ending in the live total
-- [ ] Positions table
-- [ ] Trade bar (ticker, quantity, buy, sell)
+**Frontend (PLAN.md §10), remaining:**
 - [ ] AI chat panel: history, loading state, inline action confirmations and failures
-- [ ] Loading, empty, disconnected and error states everywhere
 
 **Packaging and testing (PLAN.md §11–12):**
 - [ ] Multi-stage Dockerfile, docker-compose, start/stop scripts (macOS/Linux and Windows), named volume, 127.0.0.1 binding
 - [ ] Full backend unit coverage of PLAN.md §12 scenarios
 - [ ] Frontend unit tests (React Testing Library)
 - [ ] Playwright E2E suite covering every PLAN.md §12 scenario, with `LLM_MOCK=true`
+- [ ] Server stops cleanly while browsers are connected: open SSE streams end on shutdown, so Ctrl+C / `docker stop` / stop scripts don't hang (found in Phase 2 UAT: uvicorn waits forever on "Waiting for connections to close")
 
 ### Out of Scope
 
@@ -88,18 +84,20 @@ Telling the AI "buy 10 NVDA" and watching the trade execute, the position appear
 | Decision | Rationale | Outcome |
 |----------|-----------|---------|
 | Build all of PLAN.md | The user wants the full spec delivered | — Pending |
-| "Modern fintech" look overrides PLAN.md's "Bloomberg terminal" wording | User choice: a Robinhood/TradingView feel (spacious, rounded panels, smooth animation, glow accents) while keeping every PLAN.md panel and the color scheme | — Pending |
+| "Modern fintech" look overrides PLAN.md's "Bloomberg terminal" wording | User choice: a Robinhood/TradingView feel (spacious, rounded panels, smooth animation, glow accents) while keeping every PLAN.md panel and the color scheme | ✓ Validated — Phase 2 |
 | "Production ready" = robust error handling + full test coverage | User choice; packaging is built as in PLAN.md, cloud deploy excluded | — Pending |
 | Fix the four existing-code concerns as part of this project | User choice; small and best done before routes build on them | — Pending |
-| Flash on the displayed (rounded) price, never on first paint or reconnect | Raw-price changes can be invisible; deviates from PLAN.md §10 (MKT-02) | — Pending |
+| Flash on the displayed (rounded) price, never on first paint or reconnect | Raw-price changes can be invisible; deviates from PLAN.md §10 (MKT-02) | ✓ Validated — Phase 2 |
 | Skip the snapshot and return a null total when a held ticker has no price | PLAN.md is silent; avoids recording wrong values (SNAP-02) | — Pending |
-| Green Buy / red Sell; purple for other submit buttons | Trading convention; deviates from PLAN.md's purple submit buttons (PFUI-04) | — Pending |
+| Green Buy / red Sell; purple for other submit buttons | Trading convention; deviates from PLAN.md's purple submit buttons (PFUI-04) | ✓ Validated — Phase 2 |
 | AI guard rails: ≤10 trades and ≤10 watchlist changes per reply, one chat at a time | Not in PLAN.md; limits runaway or hallucinated actions (CHAT-08, CHAT-09) | — Pending |
 | Fill at the cached price rounded to cents | PLAN.md is silent; matches what the screen shows (PORT-05) | — Pending |
 | Pin LiteLLM to an exact version, install with a frozen lockfile | Research reports a malicious release (1.107.0) inside PLAN.md's `>=1.101.0` range; unverified, but pinning is safe either way | — Pending |
 | v1 extras: "AI did this" glow, gradients + glow; other research extras deferred to v2 | User choice | — Pending |
 | Accept per-trade cent rounding of cash (UAT D-1) | Simulated money; drift is at most ~½¢ per trade and only with tiny fractional quantities; extends AR-01 / T-01-13 | ✓ Accepted — Phase 1 |
 | Accept DNS-rebinding residual risk past the Origin guard, no Host allowlist (UAT D-2) | App binds to 127.0.0.1 only; cross-origin CSRF is already blocked with 403 | ✓ Accepted — Phase 1 |
+| P&L chart gaps follow the backend thinning tiers and downsample step, not a fixed 5-minute rule | A fixed threshold blanked thinned history older than a day (Phase 2 CR-01) | ✓ Validated — Phase 2 |
+| Browser and server value unrealized P&L from the reported 4 dp quantity and avg_cost | Keeps the UI and `GET /api/portfolio` identical; leaves up to ~1¢ difference against cash actually spent (review WR-02, open) | ✓ Decided — Phase 2 |
 | `Portfolio.trade` callers must pass `TradeRequest`-validated input; Phase 3 owns validating LLM trades (UAT D-3) | Only caller in Phase 1 is the HTTP route behind `TradeRequest`; fix the misleading docstring and carry the rule into CHAT-04 | ✓ Decided — Phase 1 (docstring fix pending) |
 
 ## Evolution
@@ -120,4 +118,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-12-15 after Phase 1*
+*Last updated: 2026-12-15 after Phase 2*

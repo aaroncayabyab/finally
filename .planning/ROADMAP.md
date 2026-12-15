@@ -13,7 +13,7 @@ The market-data core (simulator, Massive poller, price cache, SSE stream, SQLite
 Decimal phases appear between their surrounding integers in numeric order.
 
 - [x] **Phase 1: Backend Trading API** - Fixes, shared Portfolio service, portfolio/trade/watchlist/reset/history endpoints, snapshots and cleanup (completed 2026-12-15)
-- [ ] **Phase 2: Trading Workstation UI** - Live dark-fintech frontend: watchlist, main chart, heatmap, P&L chart, positions, trade bar, header and reset
+- [x] **Phase 2: Trading Workstation UI** - Live dark-fintech frontend: watchlist, main chart, heatmap, P&L chart, positions, trade bar, header and reset (completed 2026-12-15)
 - [ ] **Phase 3: AI Trading Copilot** - LLM chat (mock first, then gpt-6-luna) that auto-executes trades and watchlist changes, plus the chat sidebar
 - [ ] **Phase 4: Packaging & E2E Verification** - Docker image, volume, start/stop scripts, compose, and complete unit + Playwright coverage
 
@@ -64,7 +64,7 @@ Plans:
   3. A user can buy and sell from the trade bar (green Buy, red Sell, client validation, locked while in flight, inline server errors). The positions table, the heatmap (sized by weight, colored by P&L, stable layout) and the header total then update. All live values are computed in the browser from the stream
   4. The P&L chart plots total value on a true time scale and ends at the live header total. A user can add and remove watchlist tickers from the panel, with inline errors, and can reset after confirming in a dialog, after which every panel shows the fresh state
   5. Every panel has deliberate loading, empty and error states. Numbers use tabular figures, explicit signs and "—" for missing prices. The theme uses PLAN.md's colors in the approved modern-fintech style, motion respects `prefers-reduced-motion`, and the layout is desktop-first and still usable on a tablet
-**Plans:** 14/14 plans executed (4 gap-closure plans pending)
+**Plans:** 14/14 plans complete (4 gap-closure plans pending)
 
 Plans:
 **Wave 1**
@@ -147,6 +147,6 @@ Phases execute in numeric order: 1 → 2 → 3 → 4
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Backend Trading API | 8/8 | Complete    | 2026-12-15 |
-| 2. Trading Workstation UI | 14/14 | In Progress | - |
+| 2. Trading Workstation UI | 14/14 | Complete    | 2026-12-15 |
 | 3. AI Trading Copilot | 0/TBD | Not started | - |
 | 4. Packaging & E2E Verification | 0/TBD | Not started | - |
