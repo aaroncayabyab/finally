@@ -12,7 +12,7 @@ The market-data core (simulator, Massive poller, price cache, SSE stream, SQLite
 
 Decimal phases appear between their surrounding integers in numeric order.
 
-- [ ] **Phase 1: Backend Trading API** - Fixes, shared Portfolio service, portfolio/trade/watchlist/reset/history endpoints, snapshots and cleanup
+- [x] **Phase 1: Backend Trading API** - Fixes, shared Portfolio service, portfolio/trade/watchlist/reset/history endpoints, snapshots and cleanup (completed 2026-12-15)
 - [ ] **Phase 2: Trading Workstation UI** - Live dark-fintech frontend: watchlist, main chart, heatmap, P&L chart, positions, trade bar, header and reset
 - [ ] **Phase 3: AI Trading Copilot** - LLM chat (mock first, then gpt-6-luna) that auto-executes trades and watchlist changes, plus the chat sidebar
 - [ ] **Phase 4: Packaging & E2E Verification** - Docker image, volume, start/stop scripts, compose, and complete unit + Playwright coverage
@@ -29,7 +29,7 @@ Decimal phases appear between their surrounding integers in numeric order.
   3. Reset returns $10,000 cash, no positions and the default watchlist in PLAN.md order (as a fresh database also seeds it) with a single history snapshot. `GET /api/portfolio/history` returns at most 500 time-spaced points, oldest first, including the first and latest. Snapshots are recorded every 60 s and after each trade, and are skipped with a `null` total when a held ticker has no price. The cleanup task thins old rows by age tier and changes nothing on a second run
   4. Two overlapping trades can never both pass the same cash or share check. The SSE stream keeps ticking at ~500 ms while trades, resets and snapshots run, and serializes each tick once however many clients are connected
   5. The server starts and runs with runtime dependencies only (no `rich`), with or without a frontend build present. When an export exists it is served at `/` on the same origin, and `/api/*` takes precedence. The database path is configurable, and tests never touch the developer's `db/finally.db`. An invalid Massive key is logged as an authentication or configuration error, not as a rate limit
-**Plans:** 8/8 plans executed
+**Plans:** 8/8 plans complete
 
 Plans:
 **Wave 1**
@@ -117,7 +117,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Backend Trading API | 8/8 | In Progress | - |
+| 1. Backend Trading API | 8/8 | Complete    | 2026-12-15 |
 | 2. Trading Workstation UI | 0/TBD | Not started | - |
 | 3. AI Trading Copilot | 0/TBD | Not started | - |
 | 4. Packaging & E2E Verification | 0/TBD | Not started | - |

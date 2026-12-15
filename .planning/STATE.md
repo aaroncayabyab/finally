@@ -1,19 +1,19 @@
 ---
 gsd_state_version: "1.0"
-current_phase: 01
-current_phase_name: Backend Trading API
-status: executing
-stopped_at: Roadmap and state initialized; ready for `/gsd-plan-phase 1`
-last_updated: "2026-12-15T16:36:36.527Z"
+current_phase: 2
+current_phase_name: Trading Workstation UI
+status: planning
+stopped_at: Phase 01 complete, ready to plan Phase 2
+last_updated: "2026-12-15T17:02:36.504Z"
 last_activity: 2026-12-15
-last_activity_desc: Phase 01 execution started
-state_head: 8a408cfd748d2f69f1436a4323092834e20d5006
+last_activity_desc: Phase 01 complete, transitioned to Phase 2
+state_head: c466fd5b30439e0ad4a1be1c13b15287d297b695
 progress:
   total_phases: 4
-  completed_phases: 0
+  completed_phases: 1
   total_plans: 8
-  completed_plans: 7
-  percent: 0
+  completed_plans: 8
+  percent: 25
 ---
 
 # Project State
@@ -23,21 +23,21 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-15)
 
 **Core value:** Telling the AI "buy 10 NVDA" and watching the trade execute, the position appear and the portfolio visuals update instantly, on top of a live, streaming, polished interface.
-**Current focus:** Phase 01 — Backend Trading API
+**Current focus:** Phase 2 — Trading Workstation UI
 
 ## Current Position
 
-Phase: 01 (Backend Trading API) — EXECUTING
-Plan: 8 of 8
-Status: Executing Phase 01
-Last activity: 2026-12-15 — Phase 01 execution started
+Phase: 2 — Trading Workstation UI
+Plan: Not started
+Status: Ready to plan
+Last activity: 2026-12-15 — Phase 01 complete, transitioned to Phase 2
 
-Progress: [░░░░░░░░░░] 0%
+Progress: [███░░░░░░░] 25%
 
 ## Performance Metrics
 
 **Velocity:**
-- Total plans completed: 0
+- Total plans completed: 8
 - Average duration: -
 - Total execution time: 0.0 hours
 
@@ -45,7 +45,7 @@ Progress: [░░░░░░░░░░] 0%
 
 | Phase | Plans | Total | Avg/Plan |
 |-------|-------|-------|----------|
-| - | - | - | - |
+| 01 | 8 | - | - |
 
 **Recent Trend:**
 - Last 5 plans: -
@@ -63,18 +63,20 @@ Recent decisions affecting current work:
 - [Roadmap]: 4 horizontal phases (backend API → frontend → AI chat → packaging/E2E); foundation fixes and snapshot cleanup folded into Phase 1
 - [Roadmap]: Chat comes after the shared Portfolio service (Phase 1) and the frontend refetch hooks (Phase 2), so AI and manual trades follow one rulebook
 - [Roadmap]: Unit tests ship with each phase; Phase 4 owns TEST-01/02 as the PLAN.md §12 completeness audit
+- [Phase 1 UAT]: Accepted cent-rounding drift (D-1) and DNS-rebinding residual risk (D-2); `Portfolio.trade` requires `TradeRequest`-validated input, Phase 3 validates LLM trades (D-3)
 - [Requirements]: Approved deviations: flash on displayed price (MKT-02), null total and skipped snapshot when a held price is missing (SNAP-02), green/red Buy/Sell (PFUI-04), AI action caps and single-flight chat (CHAT-08/09), fill at cents (PORT-05)
 
 ### Pending Todos
 
-None yet.
+- Fix the `Portfolio.trade` docstring to say callers must pass `TradeRequest`-validated input (Phase 1 decision D-3; one comment, e.g. via `/gsd-fast`)
+- Old review IN-01 (post-commit price-sync exception can 500 an already-committed write) and IN-02 (`transaction()` ROLLBACK masking): low severity, untracked since the disposition replaced them
 
 ### Blockers/Concerns
 
-- [Phase 1]: Open decisions: DB access from async routes (inline sync vs `to_thread`); static serving (`StaticFiles` vs `app.frontend`)
 - [Phase 2]: Spikes: Next dev SSE path/proxy buffering; Recharts performance at ~2 Hz. Decide the price-store design in the first plan
 - [Phase 3]: Spike: LiteLLM strict json_schema + `reasoning_effort="low"` + timeout with `gpt-6-luna` (undocumented)
 - [Phase 4]: Spike: a Playwright SSE disconnect that really drops the stream in Chromium
+- [Phase 3]: Chat executor must validate each LLM trade with `TradeRequest.model_validate` (T-01-27, CHAT-04); `apply_trade` only rejects oversize quantities
 - [Phase 3]: LiteLLM supply-chain claim unverified; pin an exact version and use a frozen lockfile regardless
 
 ## Deferred Items
@@ -88,5 +90,5 @@ Items acknowledged and deferred at milestone close, most recent first:
 ## Session Continuity
 
 Last session: 2026-12-15
-Stopped at: Roadmap and state initialized; ready for `/gsd-plan-phase 1`
+Stopped at: Phase 01 complete, ready to plan Phase 2
 Resume file: None

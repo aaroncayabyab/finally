@@ -9,44 +9,44 @@
 
 ### Existing-Code Fixes
 
-- [ ] **FIX-01**: A fresh database seeds the watchlist in PLAN.md's order (AAPL, GOOGL, MSFT, AMZN, TSLA, NVDA, META, JPM, V, NFLX), not alphabetically
-- [ ] **FIX-02**: An invalid Massive API key (HTTP 401/403) is logged as an authentication or configuration error, separately from rate-limit and transient errors
-- [ ] **FIX-03**: The SSE stream doesn't copy the full price snapshot separately for each connected client on each tick
-- [ ] **FIX-04**: The production server (runtime dependencies only) starts and runs without the dev-only `rich` package installed
+- [x] **FIX-01**: A fresh database seeds the watchlist in PLAN.md's order (AAPL, GOOGL, MSFT, AMZN, TSLA, NVDA, META, JPM, V, NFLX), not alphabetically
+- [x] **FIX-02**: An invalid Massive API key (HTTP 401/403) is logged as an authentication or configuration error, separately from rate-limit and transient errors
+- [x] **FIX-03**: The SSE stream doesn't copy the full price snapshot separately for each connected client on each tick
+- [x] **FIX-04**: The production server (runtime dependencies only) starts and runs without the dev-only `rich` package installed
 
 ### Backend Foundation
 
-- [ ] **FOUND-01**: Every API error response has the body `{"detail": "<string>"}`, including validation errors (the overridden 422 handler) and unknown `/api/*` paths (JSON 404, never HTML)
-- [ ] **FOUND-02**: Every state-changing operation (trade, watchlist change, reset, snapshot) runs its read-check-write in one SQLite transaction started with `BEGIN IMMEDIATE`, so overlapping manual and AI trades can't both pass a cash or share check
-- [ ] **FOUND-03**: Database and LLM work never blocks the event loop: the SSE stream keeps ticking at ~500 ms while trades, chat calls and snapshots run
-- [ ] **FOUND-04**: The database path can be configured; in Docker it resolves to `/app/db/finally.db` inside the named volume, and route tests never touch the developer's real `db/finally.db`
-- [ ] **FOUND-05**: FastAPI serves the static Next.js export at `/` on the same origin as `/api/*`. API routes always take precedence, and the backend still starts (and tests run) when no frontend build is present
-- [ ] **FOUND-06**: A single service layer owns every write to cash, positions, trades, the watchlist, reset and snapshots, and re-syncs the priced-ticker set (watchlist ∪ positions) after each commit. Manual routes and the chat executor both go through it
+- [x] **FOUND-01**: Every API error response has the body `{"detail": "<string>"}`, including validation errors (the overridden 422 handler) and unknown `/api/*` paths (JSON 404, never HTML)
+- [x] **FOUND-02**: Every state-changing operation (trade, watchlist change, reset, snapshot) runs its read-check-write in one SQLite transaction started with `BEGIN IMMEDIATE`, so overlapping manual and AI trades can't both pass a cash or share check
+- [x] **FOUND-03**: Database and LLM work never blocks the event loop: the SSE stream keeps ticking at ~500 ms while trades, chat calls and snapshots run
+- [x] **FOUND-04**: The database path can be configured; in Docker it resolves to `/app/db/finally.db` inside the named volume, and route tests never touch the developer's real `db/finally.db`
+- [x] **FOUND-05**: FastAPI serves the static Next.js export at `/` on the same origin as `/api/*`. API routes always take precedence, and the backend still starts (and tests run) when no frontend build is present
+- [x] **FOUND-06**: A single service layer owns every write to cash, positions, trades, the watchlist, reset and snapshots, and re-syncs the priced-ticker set (watchlist ∪ positions) after each commit. Manual routes and the chat executor both go through it
 
 ### Portfolio & Trading
 
-- [ ] **PORT-01**: User can see their portfolio via `GET /api/portfolio`: cash, total value, unrealized P&L, and positions with quantity, average cost, current price, market value, unrealized P&L and P&L % (price-derived values `null` when no price is cached)
-- [ ] **PORT-02**: User can buy shares at the current cached price via `POST /api/portfolio/trade`; the response matches PLAN.md's shape
-- [ ] **PORT-03**: User can sell shares they hold; a position is deleted when its quantity reaches zero (within a small floating-point tolerance)
-- [ ] **PORT-04**: Buys update the weighted average cost; sells leave it unchanged
-- [ ] **PORT-05**: Trades fill at the cached price rounded to cents **[DEVIATION: PLAN.md is silent; approved]**
-- [ ] **PORT-06**: Trades are rejected with 400 for insufficient cash, insufficient shares or no cached price, and with 422 for a malformed ticker, an invalid side, a quantity ≤ 0 or one with more than 4 decimal places
-- [ ] **PORT-07**: User can reset the account via `POST /api/portfolio/reset`. In one transaction it clears positions, trades, snapshots and chat, and restores $10,000 cash and the default watchlist. It records one new snapshot and returns the portfolio shape
-- [ ] **PORT-08**: Trading a ticker that isn't on the watchlist keeps it priced while held; removing a held ticker from the watchlist doesn't stop its price updates
+- [x] **PORT-01**: User can see their portfolio via `GET /api/portfolio`: cash, total value, unrealized P&L, and positions with quantity, average cost, current price, market value, unrealized P&L and P&L % (price-derived values `null` when no price is cached)
+- [x] **PORT-02**: User can buy shares at the current cached price via `POST /api/portfolio/trade`; the response matches PLAN.md's shape
+- [x] **PORT-03**: User can sell shares they hold; a position is deleted when its quantity reaches zero (within a small floating-point tolerance)
+- [x] **PORT-04**: Buys update the weighted average cost; sells leave it unchanged
+- [x] **PORT-05**: Trades fill at the cached price rounded to cents **[DEVIATION: PLAN.md is silent; approved]**
+- [x] **PORT-06**: Trades are rejected with 400 for insufficient cash, insufficient shares or no cached price, and with 422 for a malformed ticker, an invalid side, a quantity ≤ 0 or one with more than 4 decimal places
+- [x] **PORT-07**: User can reset the account via `POST /api/portfolio/reset`. In one transaction it clears positions, trades, snapshots and chat, and restores $10,000 cash and the default watchlist. It records one new snapshot and returns the portfolio shape
+- [x] **PORT-08**: Trading a ticker that isn't on the watchlist keeps it priced while held; removing a held ticker from the watchlist doesn't stop its price updates
 
 ### Watchlist
 
-- [ ] **WATCH-01**: User can list watchlist tickers with latest price, previous price and reference price via `GET /api/watchlist`
-- [ ] **WATCH-02**: User can add a ticker via `POST /api/watchlist`. Tickers are normalized to uppercase and validated (1–5 letters, optional `.` class suffix). Adding one already present is a no-op. The response is the single entry
-- [ ] **WATCH-03**: A newly added ticker is priced immediately by the simulator, or at the next poll with Massive (`null` until then)
-- [ ] **WATCH-04**: User can remove a ticker via `DELETE /api/watchlist/{ticker}` (204); removing a ticker not on the watchlist returns 404
+- [x] **WATCH-01**: User can list watchlist tickers with latest price, previous price and reference price via `GET /api/watchlist`
+- [x] **WATCH-02**: User can add a ticker via `POST /api/watchlist`. Tickers are normalized to uppercase and validated (1–5 letters, optional `.` class suffix). Adding one already present is a no-op. The response is the single entry
+- [x] **WATCH-03**: A newly added ticker is priced immediately by the simulator, or at the next poll with Massive (`null` until then)
+- [x] **WATCH-04**: User can remove a ticker via `DELETE /api/watchlist/{ticker}` (204); removing a ticker not on the watchlist returns 404
 
 ### Portfolio History & Snapshots
 
-- [ ] **SNAP-01**: A background task records a portfolio snapshot every 60 seconds, and one is recorded immediately after each trade
-- [ ] **SNAP-02**: If any held ticker has no cached price, no snapshot is recorded and `total_value` is `null` (the header shows "—") **[DEVIATION: PLAN.md is silent; approved]**
-- [ ] **SNAP-03**: User can fetch portfolio history via `GET /api/portfolio/history`: at most 500 snapshots, oldest first, evenly spaced by time across the full history, always including the first and the latest
-- [ ] **SNAP-04**: A cleanup task runs at startup and then hourly. It keeps every snapshot under 1 day old, one per 10 minutes for 1–7 days, one per hour for 7–30 days and one per day beyond that. It keeps the last snapshot in each UTC-aligned slot, always keeps the first and latest, deletes in one transaction, and changes nothing when run twice
+- [x] **SNAP-01**: A background task records a portfolio snapshot every 60 seconds, and one is recorded immediately after each trade
+- [x] **SNAP-02**: If any held ticker has no cached price, no snapshot is recorded and `total_value` is `null` (the header shows "—") **[DEVIATION: PLAN.md is silent; approved]**
+- [x] **SNAP-03**: User can fetch portfolio history via `GET /api/portfolio/history`: at most 500 snapshots, oldest first, evenly spaced by time across the full history, always including the first and the latest
+- [x] **SNAP-04**: A cleanup task runs at startup and then hourly. It keeps every snapshot under 1 day old, one per 10 minutes for 1–7 days, one per hour for 7–30 days and one per day beyond that. It keeps the last snapshot in each UTC-aligned slot, always keeps the first and latest, deletes in one transaction, and changes nothing when run twice
 
 ### AI Chat (Backend)
 
@@ -155,32 +155,32 @@ Which phases cover which requirements. Updated during roadmap creation.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| FIX-01 | Phase 1 | Gaps Found |
-| FIX-02 | Phase 1 | Gaps Found |
-| FIX-03 | Phase 1 | Gaps Found |
-| FIX-04 | Phase 1 | Gaps Found |
-| FOUND-01 | Phase 1 | Gaps Found |
-| FOUND-02 | Phase 1 | Gaps Found |
-| FOUND-03 | Phase 1 | Gaps Found |
-| FOUND-04 | Phase 1 | Gaps Found |
-| FOUND-05 | Phase 1 | Gaps Found |
-| FOUND-06 | Phase 1 | Gaps Found |
-| PORT-01 | Phase 1 | Gaps Found |
-| PORT-02 | Phase 1 | Gaps Found |
-| PORT-03 | Phase 1 | Gaps Found |
-| PORT-04 | Phase 1 | Gaps Found |
-| PORT-05 | Phase 1 | Gaps Found |
-| PORT-06 | Phase 1 | Gaps Found |
-| PORT-07 | Phase 1 | Gaps Found |
-| PORT-08 | Phase 1 | Gaps Found |
-| WATCH-01 | Phase 1 | Gaps Found |
-| WATCH-02 | Phase 1 | Gaps Found |
-| WATCH-03 | Phase 1 | Gaps Found |
-| WATCH-04 | Phase 1 | Gaps Found |
-| SNAP-01 | Phase 1 | Gaps Found |
-| SNAP-02 | Phase 1 | Gaps Found |
-| SNAP-03 | Phase 1 | Gaps Found |
-| SNAP-04 | Phase 1 | Gaps Found |
+| FIX-01 | Phase 1 | Complete |
+| FIX-02 | Phase 1 | Complete |
+| FIX-03 | Phase 1 | Complete |
+| FIX-04 | Phase 1 | Complete |
+| FOUND-01 | Phase 1 | Complete |
+| FOUND-02 | Phase 1 | Complete |
+| FOUND-03 | Phase 1 | Complete |
+| FOUND-04 | Phase 1 | Complete |
+| FOUND-05 | Phase 1 | Complete |
+| FOUND-06 | Phase 1 | Complete |
+| PORT-01 | Phase 1 | Complete |
+| PORT-02 | Phase 1 | Complete |
+| PORT-03 | Phase 1 | Complete |
+| PORT-04 | Phase 1 | Complete |
+| PORT-05 | Phase 1 | Complete |
+| PORT-06 | Phase 1 | Complete |
+| PORT-07 | Phase 1 | Complete |
+| PORT-08 | Phase 1 | Complete |
+| WATCH-01 | Phase 1 | Complete |
+| WATCH-02 | Phase 1 | Complete |
+| WATCH-03 | Phase 1 | Complete |
+| WATCH-04 | Phase 1 | Complete |
+| SNAP-01 | Phase 1 | Complete |
+| SNAP-02 | Phase 1 | Complete |
+| SNAP-03 | Phase 1 | Complete |
+| SNAP-04 | Phase 1 | Complete |
 | UI-01 | Phase 2 | Pending |
 | UI-02 | Phase 2 | Pending |
 | UI-03 | Phase 2 | Pending |

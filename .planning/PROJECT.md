@@ -27,25 +27,12 @@ Telling the AI "buy 10 NVDA" and watching the trade execute, the position appear
 - ✓ Priced-ticker set = watchlist ∪ open positions helper — existing (`backend/app/services/pricing.py`, not yet wired to routes)
 - ✓ `GET /api/health` — existing
 - ✓ Backend test suite (102 passing, ruff clean) — existing (`backend/tests/`)
+- ✓ Watchlist seeds in PLAN.md's order; bad Massive key (401/403) reported as auth error; SSE serializes once per version; runtime is free of `rich` — Phase 1
+- ✓ Portfolio, trade (one transaction, every PLAN.md rule), history (≤500 time-spaced points), reset and watchlist CRUD endpoints with priced-ticker sync — Phase 1
+- ✓ Snapshots every 60 s and after each trade; tiered, idempotent snapshot cleanup at startup and hourly — Phase 1
+- ✓ One `{"detail": "..."}` error format with PLAN.md status codes; static frontend served from the same origin — Phase 1
 
 ### Active
-
-**Existing-code fixes (from `.planning/codebase/CONCERNS.md`):**
-- [ ] Watchlist seeds in PLAN.md's order, not alphabetically
-- [ ] A bad Massive API key (403) is reported as an auth/configuration error, not misclassified
-- [ ] The SSE loop no longer copies the full snapshot separately for every client on every tick
-- [ ] Shipped code doesn't import the dev-only `rich` dependency (or it's isolated so production never needs it)
-
-**Backend API (PLAN.md §7–8):**
-- [ ] Portfolio endpoint: positions, cash, total value, unrealized P&L
-- [ ] Trade endpoint: market orders with every PLAN.md trade rule, in one transaction
-- [ ] Portfolio history endpoint: at most 500 points, spaced by time
-- [ ] Reset endpoint: restores the seeded state in one transaction, records a snapshot
-- [ ] Watchlist CRUD with ticker validation, priced-ticker sync on add and remove
-- [ ] Portfolio snapshots every 60 s and after each trade
-- [ ] Snapshot cleanup task: tiered thinning, startup and hourly, idempotent
-- [ ] One error format (`{"detail": "..."}`) with PLAN.md status codes, including the validation-error override
-- [ ] Static frontend served from the same origin
 
 **AI chat (PLAN.md §9):**
 - [ ] LiteLLM → OpenAI `gpt-6-luna`, structured outputs, `reasoning_effort="low"`, 30 s timeout
@@ -53,6 +40,7 @@ Telling the AI "buy 10 NVDA" and watching the trade execute, the position appear
 - [ ] Chat history endpoint
 - [ ] Deterministic `LLM_MOCK=true` mode matching the PLAN.md table
 - [ ] Clean 502/503/504 behaviour; nothing executed or stored on failure
+- [ ] Chat executor validates every LLM trade with `TradeRequest` and maps a validation error to a failed per-trade result (Phase 1 decision D-3; `Portfolio.trade` only bounds the upper quantity)
 
 **Frontend (PLAN.md §10), in a modern fintech style:**
 - [ ] Header: live total value, cash, connection status dot, reset with confirmation
@@ -110,6 +98,9 @@ Telling the AI "buy 10 NVDA" and watching the trade execute, the position appear
 | Fill at the cached price rounded to cents | PLAN.md is silent; matches what the screen shows (PORT-05) | — Pending |
 | Pin LiteLLM to an exact version, install with a frozen lockfile | Research reports a malicious release (1.107.0) inside PLAN.md's `>=1.101.0` range; unverified, but pinning is safe either way | — Pending |
 | v1 extras: "AI did this" glow, gradients + glow; other research extras deferred to v2 | User choice | — Pending |
+| Accept per-trade cent rounding of cash (UAT D-1) | Simulated money; drift is at most ~½¢ per trade and only with tiny fractional quantities; extends AR-01 / T-01-13 | ✓ Accepted — Phase 1 |
+| Accept DNS-rebinding residual risk past the Origin guard, no Host allowlist (UAT D-2) | App binds to 127.0.0.1 only; cross-origin CSRF is already blocked with 403 | ✓ Accepted — Phase 1 |
+| `Portfolio.trade` callers must pass `TradeRequest`-validated input; Phase 3 owns validating LLM trades (UAT D-3) | Only caller in Phase 1 is the HTTP route behind `TradeRequest`; fix the misleading docstring and carry the rule into CHAT-04 | ✓ Decided — Phase 1 (docstring fix pending) |
 
 ## Evolution
 
@@ -129,4 +120,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-12-15 after requirements definition*
+*Last updated: 2026-12-15 after Phase 1*
