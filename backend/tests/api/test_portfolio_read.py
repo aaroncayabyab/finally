@@ -61,6 +61,33 @@ async def test_plan_example_over_http(client, aapl):
     }
 
 
+async def test_multi_lot_pnl_matches_the_reported_average_cost(client, frozen_cache):
+    # 100 @ $10.00 + 200 @ $10.01: stored average 10.00666..., reported 10.0067 (review WR-04).
+    frozen_cache.update("AAPL", 10.0, 10.0)
+    await trade(client, "AAPL", 100)
+    frozen_cache.update("AAPL", 10.01, 10.0)
+    await trade(client, "AAPL", 200)
+    frozen_cache.update("AAPL", 10.0, 10.0)
+    resp = await client.get(PORTFOLIO)
+    assert resp.status_code == 200
+    assert resp.json() == {
+        "cash_balance": 6998.0,
+        "total_value": 9998.0,
+        "unrealized_pnl": -2.01,
+        "positions": [
+            {
+                "ticker": "AAPL",
+                "quantity": 300.0,
+                "avg_cost": 10.0067,
+                "current_price": 10.0,
+                "market_value": 3000.0,
+                "unrealized_pnl": -2.01,
+                "unrealized_pnl_percent": -0.07,
+            }
+        ],
+    }
+
+
 async def test_held_ticker_without_a_price_is_null_not_zero(client, aapl):
     await trade(client, "AAPL", 10)
     aapl.remove("AAPL")

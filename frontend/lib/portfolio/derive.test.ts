@@ -155,6 +155,16 @@ describe("derivePortfolio", () => {
     expect(out.unrealizedPnl).toBe(-100);
   });
 
+  it("matches the server's cents for a multi-lot average (review WR-04)", () => {
+    // 100 @ $10.00 + 200 @ $10.01: the server reports avg_cost 10.0067 and values the position
+    // from it (backend test_multi_lot_pnl_matches_the_reported_average_cost).
+    const out = derivePortfolio(portfolio(6998, [pos("AAPL", 300, 10.0067)]), { AAPL: 10 });
+    expect(out.positions[0].marketValue).toBe(3000);
+    expect(out.positions[0].pnl).toBe(-2.01);
+    expect(out.positions[0].pnlPct).toBe(-0.07);
+    expect(out.totalValue).toBe(9998);
+  });
+
   it("stays exact where the product passes 2^53", () => {
     const out = derivePortfolio(portfolio(0, [pos("BIG", 1_000_000_000, 1)]), { BIG: 99999.99 });
     expect(out.positions[0].marketValue).toBe(99999990000000);
