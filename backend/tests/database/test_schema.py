@@ -91,3 +91,17 @@ def test_default_path_is_top_level_db_folder_outside_docker():
     # backend/db does not exist in a checkout, so the repo's db/ folder is used
     assert database._default_db_path().parent.name == "db"
     assert database._default_db_path().parent.parent.name != "backend"
+
+
+def test_db_path_env_override(tmp_path, monkeypatch):
+    import importlib
+
+    target = tmp_path / "custom.db"
+    monkeypatch.setenv("FINALLY_DB_PATH", str(target))
+    try:
+        importlib.reload(database)
+        assert target == database.DB_PATH
+    finally:
+        monkeypatch.delenv("FINALLY_DB_PATH")
+        importlib.reload(database)
+    assert database.DB_PATH == database._default_db_path()

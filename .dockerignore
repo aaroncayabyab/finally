@@ -1,0 +1,41 @@
+# Keep the build context small and free of secrets and local state
+.git
+.github
+.claude
+.claude-plugin
+.env
+.env.*
+!.env.example
+**/.DS_Store
+
+# Node / Next.js
+**/node_modules
+frontend/.next
+frontend/out
+frontend/coverage
+
+# Python
+**/.venv
+**/__pycache__
+**/*.pyc
+**/.pytest_cache
+**/.ruff_cache
+**/.mypy_cache
+**/.coverage
+**/htmlcov
+
+# Runtime data and build output never belong in the image
+db
+backend/db
+backend/static
+**/*.db
+**/*.db-*
+
+# Not needed in the image
+test
+planning
+independent-reviewer
+scripts
+docker-compose.yml
+Dockerfile
+README.md

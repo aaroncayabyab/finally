@@ -1,0 +1,18 @@
+# Optional convenience wrapper; the start scripts do the same thing.
+#   docker compose up -d --build     # start
+#   docker compose down              # stop (keeps the finally-data volume)
+services:
+  finally:
+    build: .
+    image: finally
+    container_name: finally
+    ports:
+      - "127.0.0.1:8000:8000"   # loopback only: the app has no login (PLAN.md §11)
+    env_file: .env
+    volumes:
+      - finally-data:/app/db
+    restart: unless-stopped
+
+volumes:
+  finally-data:
+    name: finally-data   # same volume as the start scripts, not <project>_finally-data

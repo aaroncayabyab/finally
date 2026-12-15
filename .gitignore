@@ -217,3 +217,15 @@ node_modules/
 # FinAlly runtime data (PLAN.md §4): keep the folder, ignore the database
 db/*
 !db/.gitkeep
+
+# Frontend export copied into the backend for local serving (Docker copies it to /app/static)
+backend/static
+
+# Playwright (test/)
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+
+# Playwright MCP browser tool output (screenshots, snapshots)
+.playwright-mcp/

@@ -4,6 +4,7 @@ The database lives at /app/db/finally.db in Docker (the finally-data volume) and
 <repo>/db/finally.db when the backend runs from a checkout.
 """
 
+import os
 import sqlite3
 from collections.abc import Iterator
 from contextlib import closing, contextmanager
@@ -25,7 +26,11 @@ def _default_db_path() -> Path:
     return db_dir / "finally.db"
 
 
-DB_PATH: Path = _default_db_path()
+# FINALLY_DB_PATH overrides the location. Functions resolve `db_path or DB_PATH` at call time,
+# so tests can monkeypatch DB_PATH.
+DB_PATH: Path = (
+    Path(os.environ["FINALLY_DB_PATH"]) if os.environ.get("FINALLY_DB_PATH") else _default_db_path()
+)
 
 
 def utc_now_iso() -> str:
@@ -40,6 +45,21 @@ def connect(db_path: Path | None = None) -> Iterator[sqlite3.Connection]:
         conn.row_factory = sqlite3.Row
         with conn:
             yield conn
+
+
+@contextmanager
+def transaction(db_path: Path | None = None) -> Iterator[sqlite3.Connection]:
+    """Like connect(), but takes the write lock up front (BEGIN IMMEDIATE), so overlapping
+    read-check-write sequences (manual and AI trades) serialize instead of interleaving."""
+    with closing(sqlite3.connect(db_path or DB_PATH, timeout=10)) as conn:
+        conn.row_factory = sqlite3.Row
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            yield conn
+        except BaseException:
+            conn.rollback()
+            raise
+        conn.commit()
 
 
 def init_db(db_path: Path | None = None) -> None:
@@ -80,3 +100,47 @@ def get_position_tickers(user_id: str = DEFAULT_USER, db_path: Path | None = Non
             "SELECT ticker FROM positions WHERE user_id = ? ORDER BY ticker", (user_id,)
         ).fetchall()
     return [r["ticker"] for r in rows]
+
+
+# Repository functions (TEAM.md "database -> provides"). Imported last: they use the helpers above.
+from app.database.chat import add_chat_message, get_chat_messages, reset_user  # noqa: E402
+from app.database.portfolio import (  # noqa: E402
+    InsufficientCash,
+    InsufficientShares,
+    TradeRejected,
+    add_watchlist,
+    apply_trade,
+    get_cash,
+    get_positions,
+    get_trades,
+    remove_watchlist,
+)
+from app.database.snapshots import cleanup_snapshots, get_history, record_snapshot  # noqa: E402
+
+__all__ = [
+    "DB_PATH",
+    "DEFAULT_CASH",
+    "DEFAULT_USER",
+    "DEFAULT_WATCHLIST",
+    "InsufficientCash",
+    "InsufficientShares",
+    "TradeRejected",
+    "add_chat_message",
+    "add_watchlist",
+    "apply_trade",
+    "cleanup_snapshots",
+    "connect",
+    "get_cash",
+    "get_chat_messages",
+    "get_history",
+    "get_position_tickers",
+    "get_positions",
+    "get_trades",
+    "get_watchlist_tickers",
+    "init_db",
+    "record_snapshot",
+    "remove_watchlist",
+    "reset_user",
+    "transaction",
+    "utc_now_iso",
+]
