@@ -66,11 +66,11 @@
 - [x] **UI-02**: Every live number uses tabular figures and shared formatters, with explicit signs on changes, color always paired with a sign or arrow, and "—" for null values (never treated as 0 in sums)
 - [x] **UI-03**: The app connects to `/api/stream/prices` with EventSource, keeps a ~600-point ring buffer per ticker shared by sparklines and the main chart, and updates only the components whose ticker changed
 - [x] **UI-04**: The header shows the live total portfolio value, the cash balance and a connection dot (green connected, yellow reconnecting, red disconnected)
-- [ ] **UI-05**: When the stream is closed permanently (e.g. a non-200 response on reconnect), the app reconnects with backoff on its own, without a page reload
-- [ ] **UI-06**: User can reset the account from the header after confirming in a dialog; afterwards every panel shows the fresh state
-- [ ] **UI-07**: Every panel has deliberate loading, empty and error states, and the layout is desktop-first and usable on a tablet
+- [x] **UI-05**: When the stream is closed permanently (e.g. a non-200 response on reconnect), the app reconnects with backoff on its own, without a page reload
+- [x] **UI-06**: User can reset the account from the header after confirming in a dialog; afterwards every panel shows the fresh state
+- [x] **UI-07**: Every panel has deliberate loading, empty and error states, and the layout is desktop-first and usable on a tablet
 - [x] **UI-08**: Total value, position values and unrealized P&L are calculated in the browser from the live stream plus `GET /api/portfolio`, which is refetched after each trade, chat action and reset
-- [ ] **UI-09**: Motion respects `prefers-reduced-motion`
+- [x] **UI-09**: Motion respects `prefers-reduced-motion`
 
 ### Market Panels
 
@@ -81,7 +81,7 @@
 
 ### Portfolio Panels
 
-- [ ] **PFUI-01**: The heatmap (Recharts treemap) shows one tile per position, sized by portfolio weight and colored by P&L (green profit, red loss, on a clamped diverging scale), with labels, a tooltip, a stable layout that doesn't reshuffle every tick, and an empty state
+- [x] **PFUI-01**: The heatmap (Recharts treemap) shows one tile per position, sized by portfolio weight and colored by P&L (green profit, red loss, on a clamped diverging scale), with labels, a tooltip, a stable layout that doesn't reshuffle every tick, and an empty state
 - [x] **PFUI-02**: The P&L chart plots total value over time on a true time scale from `GET /api/portfolio/history`, with the current live total as its last point, so its right edge matches the header; it refetches after changes and every 60 s
 - [x] **PFUI-03**: The positions table shows ticker, quantity, average cost, current price, unrealized P&L and % change, updating live, with an empty state; clicking a row selects that ticker
 - [x] **PFUI-04**: The trade bar has ticker and quantity fields plus green Buy and red Sell buttons (purple stays for other submit buttons). It validates on the client, disables while a trade is in flight, confirms success, and shows server errors inline **[DEVIATION: PLAN.md says purple submit buttons; approved]**
@@ -185,16 +185,16 @@ Which phases cover which requirements. Updated during roadmap creation.
 | UI-02 | Phase 2 | Complete |
 | UI-03 | Phase 2 | Complete |
 | UI-04 | Phase 2 | Complete |
-| UI-05 | Phase 2 | Pending |
-| UI-06 | Phase 2 | Pending |
-| UI-07 | Phase 2 | Pending |
+| UI-05 | Phase 2 | Complete |
+| UI-06 | Phase 2 | Complete |
+| UI-07 | Phase 2 | Complete |
 | UI-08 | Phase 2 | Complete |
-| UI-09 | Phase 2 | Pending |
+| UI-09 | Phase 2 | Complete |
 | MKT-01 | Phase 2 | Complete |
 | MKT-02 | Phase 2 | Complete |
 | MKT-03 | Phase 2 | Complete |
 | MKT-04 | Phase 2 | Complete |
-| PFUI-01 | Phase 2 | Pending |
+| PFUI-01 | Phase 2 | Complete |
 | PFUI-02 | Phase 2 | Complete |
 | PFUI-03 | Phase 2 | Complete |
 | PFUI-04 | Phase 2 | Complete |
