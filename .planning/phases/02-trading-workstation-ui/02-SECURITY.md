@@ -22,6 +22,8 @@ created: "2026-12-15"
 | Browser → backend (same origin) | Relative `/api/*` requests; writes pass the Phase 1 D-01 Origin guard | Ticker, quantity and side typed by the user |
 | Other web pages → the app | A foreign page could frame the app or send cross-site writes (there is no login) | Clicks and cross-site requests |
 | User → `POST /api/portfolio/reset` | The one destructive request in the app | Confirmation intent |
+| Backend → P&L chart | Snapshot timestamps and totals decide where the history line breaks | Timestamps and totals |
+| Backend → browser and Phase 3 LLM | GET /api/portfolio valuation is the shared contract recomputed by the UI | Positions, P&L |
 | Developer machine → `next dev` / dev backend | Dev proxy to the loopback backend; Origin guard relaxed for two loopback origins | Dev requests |
 | npm registry → `frontend/node_modules` | Third-party code enters the build | Packages |
 
@@ -62,6 +64,16 @@ created: "2026-12-15"
 | T-02-29 | Tampering (XSS) | Chart tooltips and aria-labels | low | mitigate | React text and plain attributes; raw-HTML gate | closed |
 | T-02-30 | Denial of service (self) | `Heatmap.tsx`, `lib/portfolio/heatmap.ts` | medium | mitigate | Animation off; color throttle and frozen layout constants, confirmed by the profiler spike | closed |
 | T-02-31 | Denial of service (leak) | `startHeatLayout`, `useElementSize` | low | mitigate | `clearInterval` in `heatmap.ts:118`; ResizeObserver disconnected | closed |
+| T-02-32 | Tampering (displayed history) | `lib/portfolio/pnlSeries.ts`, `features/pnl/PnlChart.tsx` | low | mitigate | Tier-aware break rule; outage tests in `pnlSeries.test.ts` (`describe("outages")`); isolated snapshots drawn as dots (`data-isolated`, `PnlChart.tsx:230`) | closed |
+| T-02-33 | Denial of service (self) | Series rebuild in `PnlChart.tsx` | low | mitigate | `buildPnlSeries` / `isolatedPoints` memoized (`PnlChart.tsx:105-111`), O(n) over at most 501 points | closed |
+| T-02-34 | Tampering (UI integrity) | `removeTicker` in `lib/account/actions.ts` | low | mitigate | Selection hand-off only when the removed ticker is still selected (`actions.ts:56-62`), before the refetch | closed |
+| T-02-35 | Denial of service (accessibility) | `features/watchlist/WatchlistRow.tsx` | low | mitigate | Row is a plain container with sibling native buttons; tests assert no role, no tab stop, no nested buttons (`WatchlistRow.test.tsx:390-440`) | closed |
+| T-02-36 | Tampering (XSS) | Ticker text in select button, `title`, test ids | low | mitigate | React text and plain attributes; phase-wide raw-HTML gate still 0 matches | closed |
+| T-02-37 | Tampering (displayed information) | `FlashPrice` in `features/chart/MainChart.tsx` | low | mitigate | `key={selected}` (`MainChart.tsx:276`); test "does not flash the price when switching tickers" | closed |
+| T-02-38 | Denial of service (account totals) | `features/header/Header.tsx`, `lib/market/marketStore.ts` | medium | mitigate | `received` set by any applied event incl. empty (`marketStore.ts:123-130`), gated in `Header.tsx:69-73`; tested with `FakeEventSource` | closed |
+| T-02-39 | Tampering (contract drift) | `backend/app/services/valuation.py` response bodies | medium | mitigate | Change confined to `_value_position`; exact-body `test_plan_example_over_http` and `test_multi_lot_pnl_matches_the_reported_average_cost` (`tests/api/test_portfolio_read.py`) | closed |
+| T-02-40 | Tampering (displayed P&L) | `frontend/lib/portfolio/derive.ts`, `valuation.py` | medium | mitigate | Both value from the reported 4 dp quantity and avg_cost (`derive.ts:3-36`, `valuation.py:67-68`); same multi-lot example pinned at service, HTTP and browser levels | closed |
+| T-02-41 | Tampering (stale artifact) | `frontend/out` static export | low | mitigate | `out/` contains the `watchlist-select-` and `data-breaks` markers | closed |
 | T-02-SC | Tampering (supply chain) | npm installs | high | mitigate | Committed `package-lock.json`; packages added in this phase are exact-pinned. The scaffold's own dev tooling (`@types/*`, `eslint`, `typescript`) keeps caret ranges, but `npm ci` installs only the locked versions | closed |
 
 *Status: open · closed · open — below high threshold (non-blocking)*
@@ -81,6 +93,7 @@ No accepted risks.
 | Audit Date | Threats Total | Closed | Open | Run By |
 |------------|---------------|--------|------|--------|
 | 2026-12-15 | 32 | 32 | 0 | execute-phase orchestrator (secure-phase, ASVS L1 grep-depth; auditor skipped by short-circuit rule) |
+| 2026-12-15 | 42 | 42 | 0 | secure-phase re-run after gap round 02-11..02-14 (ASVS L1 grep-depth; 10 new threats T-02-32..41 verified; auditor skipped by short-circuit rule) |
 
 ---
 
@@ -92,3 +105,11 @@ No accepted risks.
 - [x] `status: verified` set in frontmatter
 
 **Approval:** verified 2026-12-15
+
+## Security Audit 2026-12-15
+
+| Metric | Count |
+|---|---|
+| Threats found | 42 |
+| Closed | 42 |
+| Open | 0 |
