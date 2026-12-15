@@ -104,6 +104,7 @@ async def test_large_four_decimal_quantity_passes_validation(client, aapl):
         buy(ticker="TOOLONG"),
         buy(ticker="a1"),
         {**buy(), "price": 1.0},
+        buy(quantity=1e24),
     ],
     ids=[
         "zero",
@@ -117,6 +118,7 @@ async def test_large_four_decimal_quantity_passes_validation(client, aapl):
         "TOOLONG",
         "a1",
         "extra-key",
+        "oversize-1e24-buy",
     ],
 )
 async def test_malformed_trades_are_422(client, aapl, payload):

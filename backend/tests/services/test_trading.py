@@ -186,6 +186,23 @@ def test_selling_with_no_position_is_rejected_and_writes_no_row(db_path):
     assert account() == before == (10000.0, [], [])
 
 
+# --- oversize quantities (CR-01) ---
+
+
+@pytest.mark.parametrize(
+    ("side", "quantity", "message"),
+    [
+        ("sell", "1E+24", "Insufficient shares"),
+    ],
+)
+def test_oversize_quantity_is_rejected_before_decimal_arithmetic(db_path, side, quantity, message):
+    trade("AAPL", "buy", "5", "190.00")
+    before = account()
+    with pytest.raises(TradeRejected, match=f"^{message}$"):
+        trade("AAPL", side, quantity, "190.00")
+    assert account() == before
+
+
 # --- the fill comes from the price cache (Portfolio) ---
 
 
