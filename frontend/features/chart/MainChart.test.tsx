@@ -44,6 +44,7 @@ function stream(prices: Record<string, PriceRow>, series: Record<string, Point[]
   marketStore.setState({
     prices,
     series,
+    received: true,
     firstTickAt: T0,
     lastTickAt: T0,
     status: "connected",
@@ -201,6 +202,34 @@ describe("MainChart", () => {
     expect(
       screen.getByRole("img", { name: "MSFT price since page load, last $421.00" }),
     ).toBeInTheDocument();
+  });
+
+  it("does not flash the price when switching tickers", () => {
+    watchlist([entry("AAPL", 190), entry("NVDA", 500)]);
+    stream(
+      { AAPL: row("AAPL", 190), NVDA: row("NVDA", 500) },
+      { AAPL: points(189.5, 190), NVDA: points(499.5, 500) },
+    );
+    act(() => selectTicker("AAPL"));
+    render(<MainChart />);
+    expect(screen.getByTestId("main-chart-price")).toHaveTextContent("$190.00");
+
+    // A selection switch is not a tick (review WR-02, MKT-02).
+    act(() => selectTicker("NVDA"));
+    const price = screen.getByTestId("main-chart-price");
+    expect(price).toHaveTextContent("$500.00");
+    expect(price).not.toHaveClass("flash-up");
+    expect(price).not.toHaveClass("flash-down");
+
+    // The next real NVDA tick, in the same epoch and connected, flashes as usual.
+    act(() => {
+      marketStore.setState((s) => ({
+        prices: { ...s.prices, NVDA: row("NVDA", 501, 500) },
+        series: { ...s.series, NVDA: points(499.5, 500, 501) },
+      }));
+    });
+    expect(screen.getByTestId("main-chart-price")).toHaveTextContent("$501.00");
+    expect(screen.getByTestId("main-chart-price")).toHaveClass("flash-up");
   });
 
   it("redraws the plot at most once per MAIN_CHART_THROTTLE_MS", () => {

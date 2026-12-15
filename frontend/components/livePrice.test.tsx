@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ChangeChip } from "@/components/ChangeChip";
 import { FlashPrice } from "@/components/FlashPrice";
 import type { PriceRow } from "@/lib/api/types";
-import { type ConnStatus, marketStore, usePrice } from "@/lib/market/marketStore";
+import { applyEvent, type ConnStatus, marketStore, usePrice } from "@/lib/market/marketStore";
 
 const T0 = Date.parse("2026-12-15T15:30:00.000Z");
 
@@ -30,7 +30,7 @@ function LiveCell({ ticker }: { ticker: string }) {
 
 /** The stream has delivered its first event and is open. */
 function started(status: ConnStatus = "connected", epoch = 1) {
-  marketStore.setState({ firstTickAt: T0, lastTickAt: T0, status, epoch });
+  marketStore.setState({ received: true, firstTickAt: T0, lastTickAt: T0, status, epoch });
 }
 
 function setPrice(ticker: string, price: number, extra: Partial<{ epoch: number }> = {}) {
@@ -51,6 +51,15 @@ describe("FlashPrice", () => {
     render(<FlashPrice price={190} testId="price-AAPL" />);
     expect(screen.queryByTestId("price-AAPL")).toBeNull();
     expect(document.querySelector("[data-skeleton]")).not.toBeNull();
+  });
+
+  it("renders the price after an empty first event", () => {
+    render(<FlashPrice price={190} testId="price-AAPL" />);
+    expect(screen.queryByTestId("price-AAPL")).toBeNull();
+    // Nothing is priced, so the connect-time full state is {"prices": []} (review WR-03).
+    act(() => applyEvent([], { baseline: true }));
+    expect(screen.getByTestId("price-AAPL")).toHaveTextContent("$190.00");
+    expect(document.querySelector("[data-skeleton]")).toBeNull();
   });
 
   it("does not flash on first paint after the first event", () => {
