@@ -179,3 +179,9 @@ None. No external service configuration is required.
 ---
 *Phase: 01-backend-trading-api*
 *Completed: 2026-12-15*
+
+## Self-Check: PASSED
+
+- All 7 created files and the SUMMARY exist on disk
+- All 6 task commits (9b3aaba, 030e278, c1aa5b3, 0748658, 82abdf5, b0bdd45) are ancestors of HEAD
+- evaluation-scope resolves the plan commits on this branch
