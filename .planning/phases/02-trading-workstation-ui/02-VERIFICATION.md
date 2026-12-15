@@ -1,8 +1,8 @@
 ---
 phase: 02-trading-workstation-ui
-verified: 2026-12-15T20:50:00Z
-status: gaps_found
-score: 4/5 must-haves verified
+verified: 2026-12-15T22:40:00Z
+status: human_needed
+score: 5/5 must-haves verified
 covered_files:
   - ".planning/phases/02-trading-workstation-ui/02-01-PLAN.md"
   - ".planning/phases/02-trading-workstation-ui/02-01-SUMMARY.md"
@@ -24,20 +24,20 @@ covered_files:
   - ".planning/phases/02-trading-workstation-ui/02-09-SUMMARY.md"
   - ".planning/phases/02-trading-workstation-ui/02-10-PLAN.md"
   - ".planning/phases/02-trading-workstation-ui/02-10-SUMMARY.md"
+  - ".planning/phases/02-trading-workstation-ui/02-11-PLAN.md"
+  - ".planning/phases/02-trading-workstation-ui/02-11-SUMMARY.md"
+  - ".planning/phases/02-trading-workstation-ui/02-12-PLAN.md"
+  - ".planning/phases/02-trading-workstation-ui/02-12-SUMMARY.md"
+  - ".planning/phases/02-trading-workstation-ui/02-13-PLAN.md"
+  - ".planning/phases/02-trading-workstation-ui/02-13-SUMMARY.md"
+  - ".planning/phases/02-trading-workstation-ui/02-14-PLAN.md"
+  - ".planning/phases/02-trading-workstation-ui/02-14-SUMMARY.md"
+  - "backend/app/api/headers.py"
+  - "backend/app/services/valuation.py"
   - "frontend/app/globals.css"
   - "frontend/app/layout.tsx"
   - "frontend/app/page.tsx"
-  - "frontend/components/Button.tsx"
-  - "frontend/components/ChangeChip.tsx"
-  - "frontend/components/Dialog.tsx"
   - "frontend/components/FlashPrice.tsx"
-  - "frontend/components/Input.tsx"
-  - "frontend/components/Panel.tsx"
-  - "frontend/components/Skeleton.tsx"
-  - "frontend/components/Sparkline.tsx"
-  - "frontend/components/StatusDot.tsx"
-  - "frontend/components/Toaster.tsx"
-  - "frontend/eslint.config.mjs"
   - "frontend/features/Workstation.tsx"
   - "frontend/features/chart/MainChart.tsx"
   - "frontend/features/header/Header.tsx"
@@ -49,80 +49,57 @@ covered_files:
   - "frontend/features/watchlist/AddTickerForm.tsx"
   - "frontend/features/watchlist/WatchlistPanel.tsx"
   - "frontend/features/watchlist/WatchlistRow.tsx"
-  - "frontend/hooks/useElementSize.ts"
-  - "frontend/hooks/useLivePortfolio.ts"
-  - "frontend/hooks/useThrottledValue.ts"
   - "frontend/lib/account/accountStore.ts"
   - "frontend/lib/account/actions.ts"
-  - "frontend/lib/api/client.ts"
-  - "frontend/lib/api/endpoints.ts"
-  - "frontend/lib/api/types.ts"
-  - "frontend/lib/chartTiming.ts"
-  - "frontend/lib/cn.ts"
-  - "frontend/lib/format.ts"
   - "frontend/lib/market/marketStore.ts"
   - "frontend/lib/market/priceStream.ts"
-  - "frontend/lib/market/series.ts"
-  - "frontend/lib/market/sparkPath.ts"
   - "frontend/lib/portfolio/derive.ts"
-  - "frontend/lib/portfolio/heatmap.ts"
   - "frontend/lib/portfolio/pnlSeries.ts"
   - "frontend/lib/ui/selectionStore.ts"
-  - "frontend/lib/ui/toastStore.ts"
-  - "frontend/lib/validation.ts"
-  - "frontend/next.config.ts"
-  - "frontend/testing/fakeEventSource.ts"
-  - "frontend/testing/mockApi.ts"
-  - "frontend/vitest.config.mts"
-  - "frontend/vitest.setup.ts"
-covered_digest: "v4:sha256:8b370e2271964753aa3275d8591378b9414db6251f31cea4e67f536144b8a94e"
+covered_digest: "v4:sha256:7f6f665431a4834bdaedf7122d8e7233a0a4fd36be000035d655906da6d2e560"
 behavior_unverified: 0
 overrides_applied: 0
-gaps:
-  - truth: "The P&L chart plots total value on a true time scale and ends at the live header total (ROADMAP SC4, PFUI-02)"
-    status: partial
-    reason: >
-      buildPnlSeries breaks the line with a null between any two points more than a fixed
-      GAP_MS = 300000 (5 min) apart, and PnlChart draws with connectNulls={false} and dot={false}.
-      The backend contract (PLAN.md section 7) thins snapshots older than 1 day to one per 10 min
-      (1 to 7 days), one per hour (7 to 30 days) and one per day beyond, and GET /api/portfolio/history
-      downsamples to 500 points evenly spaced by time (step = span/499, above 5 min once the history
-      spans about 41.6 h). Every adjacent pair in those regions is more than 5 min apart, so each point
-      is isolated between nulls and nothing is drawn; only the live ReferenceDot remains. With a
-      persistent volume (by design) this is ordinary use after the first day or two. pnlSeries.test.ts
-      only covers evenly spaced fresh data, so the suite stays green. Independently confirmed by
-      reading pnlSeries.ts (line 9, 44-51), PnlChart.tsx (line 192, 197) and the review of
-      backend/app/services/snapshots.py; same finding as 02-REVIEW.md CR-01.
-    artifacts:
-      - path: "frontend/lib/portfolio/pnlSeries.ts"
-        issue: "Fixed 5-minute gap threshold does not follow the backend's thinned and downsampled spacing"
-      - path: "frontend/features/pnl/PnlChart.tsx"
-        issue: "Renders the series with connectNulls={false}, so the broken series draws no line"
-    missing:
-      - "Make the break threshold follow expected spacing (age tier slot and the downsample step), e.g. break only when a gap exceeds about 3x the expected spacing for that age"
-      - "Tests with 10-minute and 1-hour spaced snapshots and a 500-point history spanning 3 days that assert no null breaks"
+re_verification:
+  previous_status: gaps_found
+  previous_score: 4/5
+  gaps_closed:
+    - "The P&L chart plots total value on a true time scale and ends at the live header total (ROADMAP SC4, PFUI-02): the fixed 5-minute break threshold is replaced by an age- and step-aware threshold (plan 02-11)"
+  gaps_remaining: []
+  regressions: []
+advisory:
+  - finding: "WR-01 (02-REVIEW.md): two overlapping removals can leave the selection on a ticker the user just removed"
+    category: other
+    reason: "Needs two removals started within one DELETE round trip. The selection stays on a valid, still-held ticker or is corrected on the next reconcile. No must-have asserts this case. Fix: compute next as selectionAfterRemoval(order, ticker, ticker, positions)."
+    evidence_status: "code reading of actions.ts lines 52-65; no failing test"
+  - finding: "WR-02 (02-REVIEW.md): server unrealized P&L is valued from the 4 dp avg_cost, so it can differ by about a cent from total_value minus starting cash for multi-lot positions (-2.01 against a -2.00 drop in the repo's own test)"
+    category: other
+    reason: "Browser and server agree with each other, which is what UI-08 and plan 02-14 specify, and the gap is bounded by qty x $0.00005 per position. The review's options (send a cost_basis field or document the drift) are a Phase 3 or polish decision."
+    evidence_status: "valuation.py lines 67-84 read; test_portfolio_read.py asserts -2.01"
 human_verification:
   - test: "Open http://localhost:8000 (backend serving frontend/out) in a real browser and watch the default 10-ticker watchlist for 30 s"
-    expected: "Prices stream; cells flash green or red only when the displayed price changes, never on first paint; sparklines fill in; daily change chips show signed values; one ticker is selected by default and clicking another swaps the main chart, showing 'warming up' while sparse"
-    why_human: "Live SSE through the real server, CSS animation and perception cannot be checked in jsdom; the executors deferred it because the sandbox could not bind a port"
+    expected: "Prices stream; cells flash green or red only when the displayed price changes, never on first paint; sparklines fill in; daily change chips show signed values; one ticker is selected by default and clicking another swaps the main chart (no flash on the switch), showing 'warming up' while sparse"
+    why_human: "Live SSE through the real server, CSS animation and perception cannot be checked in jsdom; no executor or verifier could bind a port in this sandbox"
+  - test: "Leave the app running for a while against a persistent database (or seed a database with 1 to 30 days of snapshots) and open the P&L panel"
+    expected: "A continuous line across the whole history with the live dot at the right edge matching the header total; isolated dots only after a real outage"
+    why_human: "The pnlSeries logic is verified by unit tests against a mirror of the backend thinning; the rendered Recharts output over real multi-day data needs a browser"
   - test: "Stop the backend while the page is open, wait 20 s, restart it, and do not reload"
     expected: "Status pill goes green to yellow/red and back to green on its own with backoff; no flash storm on the baseline event; flashes pause while offline"
     why_human: "Real EventSource reconnect and backoff timing across a real server restart (unit tests drive a fake EventSource)"
   - test: "Emulate prefers-reduced-motion: reduce and watch a price tick, open the reset dialog and a toast"
     expected: "Flash is a static 500 ms color with no fade, shimmer and pulse are static, dialog and toast do not animate"
-    why_human: "Media-query behavior is only checkable in a browser (CSS block exists at globals.css lines 218-250)"
+    why_human: "Media-query behavior is only checkable in a browser (CSS block exists in globals.css)"
   - test: "Resize to 1280, 1024 and 768 px wide (tablet) and with a 7-figure portfolio total"
     expected: "Layout stays usable; at 768 to about 950 px the header stats do not clip or overlap (02-UI-REVIEW flags that the header only wraps below md, not lg)"
     why_human: "jsdom has no layout engine; 02-UI-REVIEW predicts a tablet clip in 768 to 950 px that nothing has rendered"
   - test: "Buy 2 shares, then attempt an oversized sell, using the trade bar against the real backend"
     expected: "Buy confirms with the server fill price, cash drops, position row, heatmap tile and header update; the oversized sell shows 'Insufficient shares' inline and nothing changes"
-    why_human: "End-to-end browser flow; the API half was spot-checked here in process"
+    why_human: "End-to-end browser flow; the API half was spot-checked in process in the previous round"
   - test: "Hold 1, 5 and 15 positions and watch the heatmap for a minute"
     expected: "Tiles stay legible and do not reorder between ticks; one position fills the plot; tooltip, hover and selection look right"
-    why_human: "Squarified layout and legibility need real dimensions (02-09-SUMMARY deferred this)"
-  - test: "Use Reset account from the header (confirm, then cancel path) after trading and after removing watchlist tickers"
-    expected: "Dialog confirms; afterwards $10,000 cash, no positions, default watchlist in PLAN order and a fresh P&L chart"
-    why_human: "Full reset flow in the built app"
+    why_human: "Squarified layout and legibility need real dimensions"
+  - test: "Remove the selected watchlist row (mouse, then keyboard Tab to the row's select button and Enter) and Reset account from the header (confirm and cancel paths) after trading"
+    expected: "Selection moves to the row that took its place; the remove control is reachable by keyboard and by a screen reader; reset restores $10,000 cash, no positions, the default watchlist in PLAN order and a fresh P&L chart"
+    why_human: "Real focus order and assistive-technology behavior after the row restructure; full reset flow in the built app"
   - test: "Profile a 10-ticker, 15-position session for 2 minutes in browser devtools"
     expected: "No dropped-frame storms; sparklines, heatmap and charts update without layout thrash"
     why_human: "Performance feel; the perf spike test is opt-in (FINALLY_PERF=1) and jsdom-based"
@@ -131,50 +108,65 @@ human_verification:
 # Phase 2: Trading Workstation UI Verification Report
 
 **Phase Goal:** A user who opens the app sees a polished, live, dark "modern fintech" workstation, and can watch prices, trade, manage the watchlist and reset without leaving the UI.
-**Verified:** 2026-12-15T20:50:00Z
-**Status:** gaps_found
-**Re-verification:** No, initial verification
+**Verified:** 2026-12-15T22:40:00Z
+**Status:** human_needed
+**Re-verification:** Yes, after gap closure (plans 02-11 to 02-14); the full phase was re-checked, with the failed item given a full 3-level check and the others a regression check
 
 ## Goal Achievement
 
-The workstation exists, is built, is served by the backend at `/`, and the watch, trade, watchlist-management and reset paths are implemented and wired end to end with strong test coverage. One roadmap-contract truth, the P&L chart over real multi-day history, fails on logic that is observable in the code: the chart goes blank whenever the stored history is older than about a day. Everything else passes or is routed to human verification.
+The one blocker from the first round (the P&L chart going blank for history older than about a day) is fixed in the code, covered by tests that mirror the backend's thinning and downsampling, and present in the rebuilt static export. The five review warnings from that round (WR-01 to WR-05) are also fixed in the code. No must-have fails. The status is `human_needed` rather than `passed` only because the live, visual and motion behaviors in the success criteria (real SSE in a browser, reconnect, reduced motion, tablet layout, heatmap legibility) cannot be observed without a browser and a bound port, and the verification sandbox has neither.
 
 ### Observable Truths (ROADMAP Success Criteria)
 
 | #   | Truth | Status | Evidence |
 | --- | ----- | ------ | -------- |
-| 1 | Backend-served app at localhost:8000 shows the default watchlist; prices live; flash only when the displayed price changes (never first paint or after reconnect); change %, sparklines; default ticker selected; clicking switches the main chart (time axis, "warming up") | VERIFIED (warning WR-02, human items) | `GET /` returns 200 from `frontend/out` via TestClient, watchlist returns the 10 tickers in PLAN order. `FlashPrice.tsx` compares displayed text, skips first paint, skips epoch changes (baseline), pauses when not connected; `livePrice.test.tsx` and `resilience.test.tsx` exercise these (consecutive restarts, rounding-equal strings, baseline). `SelectionSync` selects the first ticker by default. Live rendering in a browser is a human item. The main-chart price flashing on ticker switch (WR-02, confirmed: `MainChart.tsx:273` has no `key`) is a warning, not a contract failure. |
-| 2 | Header shows live total, cash, connection dot green/yellow/red; if the backend drops and returns the app reconnects with backoff, no reload | VERIFIED (human item for a real restart) | `Header.tsx` derives stats from `useLivePortfolio` and `StatusDot`. `priceStream.ts` implements status (connected, reconnecting on CONNECTING, disconnected on CLOSED), a reference-counted EventSource, and backoff 1, 2, 4, 8, 15 s capped, reset on open. `priceStream.test.ts` (backoff schedule, reset, StrictMode refcount) and `resilience.test.tsx` (recovery, no reconnect flash) pass. |
-| 3 | Buy and sell from the trade bar (green Buy, red Sell, client validation, locked in flight, inline server errors); positions table, heatmap and header total then update; live values computed in the browser from the stream | VERIFIED (warning WR-04) | `TradeBar.tsx` plus 20+ tests (validation, one order per click, double-click guard, server `detail` verbatim, prefill). `actions.trade` posts then refetches portfolio and history. `derive.ts` (BigInt cents) with `useLivePortfolio` values header, positions table and heatmap from marketStore prices. In process, `POST /api/portfolio/trade` buy returned 200 at the cached price and an oversized sell returned `{"detail":"Insufficient shares"}`. WR-04 (cent-level drift of browser P&L vs server for multi-lot positions because the wire `avg_cost` is quantized to 4 dp) is a warning. |
-| 4 | P&L chart plots total value on a true time scale and ends at the live header total; add and remove watchlist tickers with inline errors; reset after confirming in a dialog, after which every panel shows fresh state | PARTIAL: FAILED for the P&L chart over multi-day history; watchlist and reset VERIFIED | Watchlist add/remove (`AddTickerForm`, `WatchlistPanel`, `actions`) and `ResetDialog` (+ `resetAccount` replaces portfolio, refetches watchlist and history; 12 tests incl. stale-refetch race) are wired and tested. The P&L chart uses a numeric time axis and a live tail, but `GAP_MS = 300000` makes the line vanish for history older than about a day (see Gaps). The tail is throttled 1 s (`PNL_TAIL_MS`), so the right edge can trail the header by up to 1 s (acceptable). |
-| 5 | Every panel has loading, empty, error states; tabular figures, explicit signs, "—" for missing; PLAN colors in approved modern-fintech style; reduced motion respected; desktop-first and usable on tablet | VERIFIED for code (human items for layout and motion) | Panel states present (`PanelState`, skeletons, error with Retry, empty copy) across watchlist, heatmap, positions, charts. `globals.css` has the PLAN colors (`#ecad0a`, `#209dd7`, `#753991`), tokens and a `prefers-reduced-motion` block. `format.ts` shared formatters and `DASH`. Tablet header wrap breakpoint (md vs lg) is flagged by `02-UI-REVIEW.md` and cannot be judged without a render: human item. WR-03 (header skeletons never clear on a fresh load with nothing priced) is a warning against the empty state. |
+| 1 | Backend-served app at localhost:8000 shows the default watchlist; prices live; flash only when the displayed price changes (never first paint or after reconnect); change %, sparklines; default ticker selected; clicking switches the main chart (time axis, "warming up") | VERIFIED (human item for live rendering) | In process, `GET /` returns 200 with `X-Frame-Options: DENY` from `frontend/out`, which is newer than every non-test source file. `FlashPrice.tsx` keys its skeleton on `useStreamReceived()` and keeps the first-paint, baseline and offline guards. `MainChart.tsx:276` now has `key={selected}`, so a ticker switch remounts the price cell with no previous price (gap WR-02 closed). `livePrice.test.tsx`, `MainChart.test.tsx` and `resilience.test.tsx` pass. |
+| 2 | Header shows live total, cash, connection dot green/yellow/red; backend drop and return reconnects with backoff, no reload | VERIFIED (human item for a real restart) | `Header.tsx` goes live on `useStreamReceived()` plus `useLivePortfolio()`, so an empty first SSE event no longer leaves skeletons (WR-03 closed). `marketStore.ts` sets `received: true` on the first applied event, including an empty baseline, and nothing resets it on reconnect. `priceStream.ts` backoff and refcount tests pass. |
+| 3 | Buy and sell from the trade bar (green Buy, red Sell, client validation, locked in flight, inline server errors); positions table, heatmap and header total then update; live values computed in the browser | VERIFIED | `TradeBar.tsx`, `actions.trade` (post then refetch portfolio and history), `derive.ts` (BigInt cents) and `useLivePortfolio` are unchanged in structure and all their tests pass. `valuation.py` and `derive.ts` now both compute cost basis and percent from the reported 4 dp quantity and `avg_cost` (WR-04 closed): `test_pnl_uses_the_reported_four_place_average_cost` and the HTTP regression `test_multi_lot_pnl_matches_the_reported_average_cost` pass. The response shape is unchanged. |
+| 4 | P&L chart plots total value on a true time scale and ends at the live header total; add and remove watchlist tickers with inline errors; reset after confirming in a dialog | VERIFIED (previously FAILED for the P&L chart) | `pnlSeries.ts`: `breakThreshold = max(300000, 3 x max(60000, slotFor(now - olderT), step))`, where `slotFor` mirrors backend `TIERS` and `keep_ids` with strict age comparisons and `step = span / 499` mirrors `HISTORY_LIMIT`. `pnlSeries.test.ts` includes a test-only mirror of `keep_ids` plus `downsample_by_time` (`backendHistory`) and asserts zero breaks for 3 and 40 day histories, 10-minute, hourly and daily tiers, and exactly the expected breaks for 4 h, 3 h and 2-day outages. `PnlChart.tsx` renders isolated snapshots as dots (`isolatedPoints`) and exposes `data-breaks` and `data-isolated`; `connectNulls={false}` now only breaks at real outages. Watchlist add/remove and `ResetDialog` are unchanged and tested. Removing the selected row now selects the row that took its place before the refetch (`actions.ts:62-64`, WR-01 of the first round closed; a Workstation-level test mounts `SelectionSync`). |
+| 5 | Every panel has loading, empty, error states; tabular figures, explicit signs, "—" for missing; PLAN colors, reduced motion, desktop-first and usable on tablet | VERIFIED for code (human items for layout and motion) | Unchanged from the first round: panel states, shared formatters, PLAN colors and the `prefers-reduced-motion` block. The header skeleton edge (WR-03) is closed. The watchlist row is now a plain container with a real select `<button>` and a sibling remove `<button>` (WR-05 closed), which improves keyboard use. Tablet header wrap (md vs lg) remains a human item. |
 
-**Score:** 4/5 truths verified (0 behavior-unverified)
+**Score:** 5/5 truths verified (0 behavior-unverified)
+
+### Gap Closure Check (the previous gaps and warnings)
+
+| Item | Status | Evidence |
+| ---- | ------ | -------- |
+| CR-01 / PFUI-02 P&L chart blank on thinned history | CLOSED | `pnlSeries.ts` lines 36-53, 89-110; `pnlSeries.test.ts` "long histories", "thinned and downsampled histories", "outages", "tier boundaries"; `PnlChart.test.tsx` 3-day 500-point history renders `data-breaks` 0 |
+| WR-01 selection after removing the selected row | CLOSED for a single removal | `actions.ts:52-65`; see advisory for the overlapping-removal edge |
+| WR-02 flash on main-chart ticker switch | CLOSED | `MainChart.tsx:276` `key={selected}` |
+| WR-03 header skeletons with nothing priced | CLOSED | `marketStore.ts:25,38,123-130,157`; `Header.tsx:69-73`; `FlashPrice.tsx:29` |
+| WR-04 browser vs server P&L drift | CLOSED (browser equals server) | `valuation.py:67-84`, `derive.ts` header comment; see advisory for the remaining cent-level difference against cash |
+| WR-05 nested interactive controls in a row | CLOSED | `WatchlistRow.tsx:94-139` (container `div`, select button, sibling `IconButton`) |
 
 ### Required Artifacts
 
 | Artifact | Expected | Status | Details |
 | -------- | -------- | ------ | ------- |
-| `frontend/out/` (static export) | Built export served by FastAPI | VERIFIED | `index.html` present; bundle contains `/api/stream/prices` and "Reset account"; served 200 at `/` with security headers |
-| `frontend/lib/market/{priceStream,marketStore,series}.ts` | SSE client, store, ring buffer | VERIFIED | Substantive, wired from `Workstation` (`connectPrices`) and all price components |
-| `frontend/lib/account/{accountStore,actions}.ts` | Server state with last-request-wins and mutations | VERIFIED | Wired from every panel |
-| `frontend/lib/portfolio/{derive,heatmap,pnlSeries}.ts` | Valuation, treemap layout, P&L series | derive and heatmap VERIFIED; pnlSeries PARTIAL | See CR-01 |
-| `frontend/features/*` (Header, WatchlistPanel, MainChart, Heatmap, PnlChart, PositionsTable, TradeBar, ResetDialog) | All panels | VERIFIED (exist, substantive, wired in `Workstation.tsx`) | PnlChart output defective for old history |
-| `frontend/components/*` | Primitives, FlashPrice, Sparkline, StatusDot, Dialog, Toaster | VERIFIED | |
-| `backend/app/api/headers.py` | Anti-framing headers on every response | VERIFIED | `X-Frame-Options: DENY` and CSP `frame-ancestors 'none'` observed on `GET /`; pure ASGI so SSE is not buffered |
+| `frontend/out/` (static export) | Built export served by FastAPI, rebuilt with the fixes | VERIFIED | `index.html` newer than all non-test source; built chunk contains `watchlist-select-`, `data-breaks` and `data-isolated`; served 200 at `/` |
+| `frontend/lib/portfolio/pnlSeries.ts` | Age- and step-aware break rule, `isolatedPoints` | VERIFIED | Exists, substantive, wired from `PnlChart.tsx:106,111` |
+| `frontend/features/pnl/PnlChart.tsx` | Dots for stranded snapshots, `data-breaks`, `data-isolated` | VERIFIED | Lines 106-111, 196-203, 229-230 |
+| `frontend/lib/account/actions.ts` | `removeTicker` hands selection over before refetch | VERIFIED | Lines 52-65; called from `WatchlistPanel` |
+| `frontend/features/watchlist/WatchlistRow.tsx` | Plain container, select button, sibling remove button | VERIFIED | `watchlist-select-TICKER` present |
+| `frontend/lib/market/marketStore.ts` | `received` flag and `useStreamReceived` | VERIFIED | Used by Header and FlashPrice |
+| `frontend/features/chart/MainChart.tsx` | `FlashPrice` keyed by selected ticker | VERIFIED | Line 276 |
+| `backend/app/services/valuation.py` | Valuation from reported 4 dp quantity and avg_cost | VERIFIED | Lines 67-84; shapes unchanged, stored positions untouched |
+| `02-UI-SPEC.md` amendments | Gap rule, row semantics, keyed price | VERIFIED (per 02-14 plan; not independently audited line by line) | |
+| Phase 2 first-round artifacts (stores, price stream, panels, primitives, headers) | Unchanged | VERIFIED | Regression: full suites green |
 
 ### Key Link Verification
 
 | From | To | Via | Status | Details |
 | ---- | -- | --- | ------ | ------- |
-| `Workstation` | `/api/stream/prices` | `connectPrices()` in effect | WIRED | Single ref-counted EventSource |
-| SSE event | all price cells | `applyEvent` into `marketStore` | WIRED | Per-ticker row identity kept so only changed tickers re-render |
-| `TradeBar` | `POST /api/portfolio/trade` | `actions.trade` then refetch | WIRED | |
-| `WatchlistPanel`/`AddTickerForm` | `/api/watchlist` | `addTicker`, `removeTicker` | WIRED | |
-| `ResetDialog` | `POST /api/portfolio/reset` | `resetAccount` | WIRED | |
-| `PnlChart` | `GET /api/portfolio/history` | `useHistoryResource`, 60 s interval | WIRED | Series built by a defective gap rule (gap) |
-| Header and tables | live prices | `useLivePortfolio` | WIRED | |
-| FastAPI | static export | `app.frontend("/", directory=frontend/out)` | WIRED | `/api/*` wins; unknown `/api` path returns JSON 404 |
+| `PnlChart` | `buildPnlSeries` and `isolatedPoints` | `useMemo` | WIRED | `PnlChart.tsx:106,111` |
+| `pnlSeries.ts` | `backend/app/services/snapshots.py` | `slotFor` mirrors `TIERS`; `HISTORY_POINTS` mirrors `HISTORY_LIMIT` | WIRED | Values compared: 1 d / 7 d / 30 d tiers with strict `<`, 600 s / 3600 s / 86400 s slots, limit 500 |
+| `actions.removeTicker` | `selectionStore` | `selectionAfterRemoval`, `moveSelection` before `refreshWatchlist` | WIRED | `actions.ts:57-64` |
+| `WatchlistRow` | `WatchlistPanel` | `onSelect(ticker)` (button and row) and `onRemove(ticker)` | WIRED | `stopPropagation` on both buttons |
+| `Header`, `FlashPrice` | `marketStore.received` | `useStreamReceived()` | WIRED | |
+| `priceStream` | `marketStore.applyEvent` | first event after open applied with `baseline` true | WIRED | Empty baseline writes `received` |
+| `valuation.py` | `trading.py` | `from app.services.trading import CENT, Q4` | WIRED | |
+| `Workstation` / TradeBar / ResetDialog / Watchlist / Header | `/api/*` and `/api/stream/prices` | actions and `connectPrices` | WIRED | Regression, unchanged |
+| FastAPI | static export | `app.frontend("/", ...)` | WIRED | In-process `GET /` 200, `X-Frame-Options: DENY`, `/api/health` ok |
 
 ### Data-Flow Trace (Level 4)
 
@@ -182,20 +174,21 @@ The workstation exists, is built, is served by the backend at `/`, and the watch
 | -------- | ------------- | ------ | ------------------ | ------ |
 | Watchlist price cells and sparklines | `prices`, `series` | SSE `marketStore` | Yes | FLOWING |
 | Header stats, positions, heatmap | `LivePortfolio` | `accountStore.portfolio` + `marketStore.prices` | Yes | FLOWING |
-| P&L chart | `buildPnlSeries(history, tail)` | `GET /api/portfolio/history` | Real data reaches the series, but the gap rule drops the line for old history | DEFECTIVE |
-| Header when nothing is priced | `firstTickAt` | SSE | Stays null on an empty first event (WR-03) | STATIC skeleton in that state |
+| P&L chart | `buildPnlSeries(history, tail)` | `GET /api/portfolio/history` | Yes; the break rule no longer discards old history | FLOWING |
+| P&L chart live tail | `lastTickAt` | SSE | Stays null if every event is `{"prices": []}`, so no live dot with nothing priced (review IN-02, cosmetic) | FLOWING (edge noted) |
 
 ### Behavioral Spot-Checks
 
 | Behavior | Command | Result | Status |
 | -------- | ------- | ------ | ------ |
-| Frontend unit suite | `npx vitest run` (once) | 29 files passed, 1 skipped; 354 passed, 1 skipped | PASS |
-| Typecheck | `npx tsc --noEmit` | no output | PASS |
-| Lint | `npx eslint` | no output | PASS |
-| App served and API contract | in-process `TestClient`: `GET /`, `/api/watchlist`, `/api/portfolio`, trade, oversized sell, reset, unknown `/api/nope` | 200 with security headers; 10 tickers in PLAN order; $10,000 portfolio; buy 200 at 190.0; sell 400 `Insufficient shares`; reset restores state; JSON 404 | PASS |
+| Frontend unit suite | `npm --prefix frontend test` (once) | 29 files passed, 1 skipped; 393 passed, 1 skipped | PASS |
+| Typecheck | `npm --prefix frontend run typecheck` | no output | PASS |
+| Lint | `npm --prefix frontend run lint` | no output | PASS |
+| Backend suite | `backend/.venv/bin/python -m pytest -q -p no:cacheprovider` (once) | 321 passed | PASS |
+| Backend lint | `backend/.venv/bin/ruff check --no-cache` | All checks passed | PASS |
+| App served | in-process `TestClient`: `GET /`, `GET /api/health` | 200 with `X-Frame-Options: DENY`; `{"status":"ok"}` | PASS |
+| Built bundle has the fixes | `grep -rl` over `frontend/out` for `watchlist-select-`, `data-breaks`, `data-isolated` | all found in one chunk | PASS |
 | Live SSE in a browser, flash, reconnect, reduced motion, layout | needs a bound port and a browser | not runnable here | SKIP, see human verification |
-
-Backend pytest (318) and the Phase 1 regression (262) were reported green by the orchestrator and were not re-run.
 
 ### Probe Execution
 
@@ -203,54 +196,50 @@ SKIPPED: no probes declared in any Phase 2 plan.
 
 ### Requirements Coverage
 
-All 17 Phase 2 IDs appear in the PLAN `requirements` frontmatter and in ROADMAP/REQUIREMENTS traceability. No orphaned Phase 2 IDs: REQUIREMENTS.md maps exactly UI-01..UI-09, MKT-01..MKT-04 and PFUI-01..PFUI-04 to Phase 2.
+Every one of the 17 Phase 2 IDs is claimed by at least one PLAN `requirements` field (plans 02-01 to 02-14) and appears in REQUIREMENTS.md traceability under Phase 2. REQUIREMENTS.md maps no other ID to Phase 2, so there are no orphans. Note: the traceability table still shows these 17 as "Gaps Found" from the first round; the orchestrator should update it to Complete (checkboxes in the v1 list are still unchecked too).
 
 | Requirement | Source Plan(s) | Description | Status | Evidence |
 | ----------- | -------------- | ----------- | ------ | -------- |
-| UI-01 | 02-01, 02-02, 02-04, 02-05 | Next.js static export, Tailwind, modern-fintech dark theme, PLAN colors | SATISFIED | `globals.css` tokens, `out/` built, served at `/` |
-| UI-02 | 02-02, 02-06, 02-07 | Tabular figures, shared formatters, signs, "—" for null | SATISFIED | `format.ts`, `ChangeChip`, `withGlyph`, tests |
+| UI-01 | 02-01, 02-02, 02-04, 02-05 | Next.js static export, Tailwind, modern-fintech dark theme, PLAN colors | SATISFIED | `globals.css`, `out/` served at `/` |
+| UI-02 | 02-02, 02-06, 02-07 | Tabular figures, shared formatters, signs, "—" for null | SATISFIED | `format.ts`, `ChangeChip`, tests |
 | UI-03 | 02-01, 02-06 | EventSource, ~600-point ring buffer, per-ticker re-render | SATISFIED | `priceStream.ts`, `series.ts`, `marketStore.ts` |
-| UI-04 | 02-03, 02-07 | Header live total, cash, connection dot | SATISFIED (WR-03 edge) | `Header.tsx`, `StatusDot.tsx` |
-| UI-05 | 02-01, 02-10 | Reconnect with backoff, no reload | SATISFIED | `priceStream.ts`, `resilience.test.tsx`; real restart is a human item |
+| UI-04 | 02-03, 02-07, 02-13 | Header live total, cash, connection dot | SATISFIED | `Header.tsx`, `received` flag |
+| UI-05 | 02-01, 02-10 | Reconnect with backoff, no reload | SATISFIED (real restart is a human item) | `priceStream.ts`, `resilience.test.tsx` |
 | UI-06 | 02-03, 02-10 | Reset from header after confirmation | SATISFIED | `ResetDialog.tsx`, tests |
-| UI-07 | 02-02, 02-05, 02-10 | Loading, empty, error states; desktop-first, tablet usable | SATISFIED in code; tablet header wrap NEEDS HUMAN | See human item 4; WR-03 |
-| UI-08 | 02-03, 02-07 | Browser-computed totals, refetch after trade and reset | SATISFIED (WR-04 cents) | `derive.ts`, `actions.ts` |
+| UI-07 | 02-02, 02-05, 02-10, 02-12, 02-13 | Loading, empty, error states; desktop-first, tablet usable | SATISFIED in code; tablet header wrap NEEDS HUMAN | Human item 5 |
+| UI-08 | 02-03, 02-07, 02-14 | Browser-computed totals, refetch after trade and reset | SATISFIED | `derive.ts`, `valuation.py`, parity tests |
 | UI-09 | 02-02, 02-10 | Reduced motion | SATISFIED in CSS; NEEDS HUMAN to observe | `globals.css` media block |
-| MKT-01 | 02-06 | Watchlist symbol, price, change %, sparkline | SATISFIED | `WatchlistRow.tsx`, `Sparkline.tsx` |
-| MKT-02 | 02-06 | Flash rules | SATISFIED | `FlashPrice.tsx` + tests |
-| MKT-03 | 02-03, 02-06 | Add with validation and inline errors, remove | SATISFIED (WR-05 a11y) | `AddTickerForm.tsx`, `actions.ts` |
-| MKT-04 | 02-03, 02-05, 02-06, 02-08 | Selection, main chart, default selection, warming up | SATISFIED (WR-01, WR-02 warnings) | `selectionStore.ts`, `MainChart.tsx` |
-| PFUI-01 | 02-09, 02-10 | Stable heatmap with tiles, colors, tooltip, empty state | SATISFIED in code (IN-01 keyboard); layout NEEDS HUMAN | `Heatmap.tsx`, `lib/portfolio/heatmap.ts` |
-| PFUI-02 | 02-08 | P&L chart on true time scale, live last point, refetch every 60 s | BLOCKED for multi-day history | CR-01 |
-| PFUI-03 | 02-07 | Positions table, live, empty state, row select | SATISFIED | `PositionsTable.tsx` |
+| MKT-01 | 02-06, 02-12, 02-14 | Watchlist symbol, price, change %, sparkline | SATISFIED | `WatchlistRow.tsx`, `Sparkline.tsx` |
+| MKT-02 | 02-06, 02-13 | Flash rules | SATISFIED | `FlashPrice.tsx`, keyed main-chart price, tests |
+| MKT-03 | 02-03, 02-06, 02-12, 02-14 | Add with validation and inline errors, remove | SATISFIED | `AddTickerForm.tsx`, `actions.ts`, sibling remove button |
+| MKT-04 | 02-03, 02-05, 02-06, 02-08, 02-12, 02-13 | Selection, main chart, default selection, warming up | SATISFIED | `selectionStore.ts`, `MainChart.tsx`, removal hand-off |
+| PFUI-01 | 02-09, 02-10 | Stable heatmap with tiles, colors, tooltip, empty state | SATISFIED in code (keyboard access to tiles is review IN-01, info); layout NEEDS HUMAN | `Heatmap.tsx`, `lib/portfolio/heatmap.ts` |
+| PFUI-02 | 02-08, 02-11, 02-14 | P&L chart on true time scale, live last point, refetch every 60 s | SATISFIED (previously BLOCKED) | `pnlSeries.ts`, `PnlChart.tsx`, tests |
+| PFUI-03 | 02-07, 02-14 | Positions table, live, empty state, row select | SATISFIED | `PositionsTable.tsx` |
 | PFUI-04 | 02-03, 02-07 | Trade bar with validation, in-flight lock, inline errors | SATISFIED | `TradeBar.tsx` + tests |
 
 ### Anti-Patterns Found
 
 | File | Line | Pattern | Severity | Impact |
 | ---- | ---- | ------- | -------- | ------ |
-| `frontend/lib/portfolio/pnlSeries.ts` | 9, 44-51 | Constant gap threshold vs. backend-thinned data (CR-01) | Blocker | P&L chart blank for history older than about a day |
-| `frontend/features/watchlist/WatchlistPanel.tsx` / `Workstation.tsx` | 84-104 / 32-51 | `SelectionSync` reconciles before `onRemove` can apply the "row that took its place" rule (WR-01) | Warning | Removing the selected row selects the first row, not the neighbor; still a valid selection |
-| `frontend/features/chart/MainChart.tsx` | 273 | `FlashPrice` reused across tickers without `key` (WR-02, confirmed) | Warning | Cross-ticker flash gives false direction info |
-| `frontend/lib/market/marketStore.ts` | 121-126 | `firstTickAt` stays null on an empty first event (WR-03, confirmed) | Warning | Header skeletons never clear on load with nothing priced; reachable only on a fresh page load after removing every ticker with no positions (a running session keeps its earlier `firstTickAt`) |
-| `frontend/lib/portfolio/derive.ts` | 103-121 | Browser P&L uses 4-dp wire `avg_cost` (WR-04) | Warning | Cents-level drift for multi-lot positions; module comment overstates parity |
-| `frontend/features/watchlist/WatchlistRow.tsx` | 97, 136 | `role="button"` row containing a button (WR-05, confirmed) | Warning | Remove control may be hidden from assistive tech |
-| `frontend/features/heatmap/Heatmap.tsx` | ~228 | SVG tiles mouse-only (IN-01, confirmed: no tabIndex/role/key handler) | Info | Selection also available via watchlist and positions |
-| IN-02, IN-03, IN-04 | | `apiFetch` headers, reset copy, `ms <= 0` branch | Info | Not goal-affecting |
+| `frontend/lib/account/actions.ts` | 52-65 | `next` computed from the call-time selection; two overlapping removals can apply a stale target (review WR-01) | Warning (advisory) | Rare; the selection stays valid or is reconciled |
+| `backend/app/services/valuation.py` / `frontend/lib/portfolio/derive.ts` | 67-84 / 107-117 | P&L from the rounded average can differ about 1 cent from the cash actually spent for multi-lot positions (review WR-02) | Warning (advisory) | Cents-level, bounded, browser and server agree |
+| `frontend/lib/portfolio/pnlSeries.ts` | 67-68, 93 | Age clock is the SSE timestamp, which under Massive is market time (review IN-01) | Info | Only a narrow case (history of 500 rows or fewer spanning 1 to 1.7 days) can draw dots instead of a line |
+| `frontend/features/pnl/PnlChart.tsx` | 92-96, 110 | No live tail when nothing is priced (review IN-02) | Info | Cosmetic |
+| `frontend/features/watchlist/WatchlistRow.tsx` | 104-117 | `aria-pressed` on a single-select button (review IN-04) | Info | Misleading announcement only |
+| `frontend/features/heatmap/Heatmap.tsx` | ~228 | SVG tiles mouse-only (review IN-01 of the first round) | Info | Selection also via watchlist and positions |
 
-No debt markers (TBD/FIXME/XXX) triage was needed beyond the reviewed set; the advisory reviews (02-SECURITY.md 32/32 closed, 02-UI-REVIEW.md 19/24) were read and treated as inputs, not evidence.
+No `TBD`, `FIXME` or `XXX` markers in the checked frontend source or `valuation.py`. Security (02-SECURITY.md, threats_open 0) and UI review (02-UI-REVIEW.md, 19/24, no blockers) were read as inputs, not as evidence.
 
 ### Human Verification Required
 
-See the `human_verification` list in the frontmatter. In summary: live SSE in a browser at port 8000, backend stop/restart recovery, reduced motion, layout at 1280/1024/768 px including the tablet header wrap and a 7-figure total, a real buy and oversized sell, heatmap legibility with 1/5/15 positions, the full reset flow, and browser profiling. 02-UI-REVIEW's three top fixes (header wrap breakpoint, heatmap keyboard access, offline state in the main-chart caption) are advisory and are folded into these checks.
+See the `human_verification` list in the frontmatter: live SSE in a browser, P&L chart over real multi-day data, backend stop/restart recovery, reduced motion, layout at 1280/1024/768 px including the tablet header wrap and a 7-figure total, a real buy and oversized sell, heatmap legibility, keyboard and removal behavior plus the full reset flow, and browser profiling. 02-UI-REVIEW's three top fixes (header wrap breakpoint, heatmap keyboard access, offline state in the main-chart caption) are advisory and folded into these checks.
 
 ### Gaps Summary
 
-One blocker. The P&L chart (ROADMAP SC4 / PFUI-02) is correct for a fresh container but breaks in the normal long-running case that the backend contract explicitly produces (thinned and downsampled snapshots spaced more than 5 minutes apart). `buildPnlSeries` should derive its break threshold from the expected spacing instead of a constant, with tests for 10-minute, hourly and 500-point multi-day histories. This is not deferred to Phase 3 or 4 (neither covers it). It is a small, focused fix suitable for `/gsd-plan-phase 2 --gaps`.
-
-Review findings WR-01, WR-02, WR-03, WR-04 and WR-05 and IN-01..IN-04 do not defeat a must-have or the phase goal. They are recorded as warnings and are worth fixing in the same gap-closure round (WR-02 is a one-line `key={selected}`; WR-03 is a small store flag; WR-01 is a reorder of the selection move before the refetch).
+No gaps. The blocker from the first round is closed and all five success criteria are supported by code, wiring, data flow and passing tests. WR-01 and WR-02 from the latest code review are reported as advisory because the first needs overlapping removals inside one DELETE round trip and leaves a valid selection, and the second is a cent-level difference that the plan deliberately accepted so the browser and server agree. Neither defeats a must-have. The remaining work is the human browser pass above.
 
 ---
 
-_Verified: 2026-12-15T20:50:00Z_
+_Verified: 2026-12-15T22:40:00Z_
 _Verifier: Claude (gsd-verifier)_
