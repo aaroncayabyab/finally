@@ -17,6 +17,7 @@ from app.database import (
     DEFAULT_USER,
     get_watchlist_tickers,
     read_transaction,
+    seed_defaults,
     transaction,
     utc_now_iso,
 )
@@ -24,6 +25,7 @@ from app.errors import NotOnWatchlist, TradeRejected
 from app.market import MarketDataSource, PriceCache
 from app.services import trading
 from app.services.pricing import sync_priced_tickers
+from app.services.snapshots import SnapshotRow, downsample_by_time
 from app.services.trading import Side, TradeResult
 from app.services.valuation import PortfolioView, PositionRow, read_holdings, value_portfolio
 
@@ -59,6 +61,41 @@ def _snapshot_unit(prices: Mapping[str, float]) -> bool:
     """One periodic snapshot in its own transaction. Runs on a worker thread."""
     with transaction() as conn:
         return _record_snapshot(conn, prices, utc_now_iso())
+
+
+def _history_unit() -> list[SnapshotRow]:
+    """Every snapshot, oldest first, from one read snapshot. Runs on a worker thread.
+
+    One read transaction, so a cleanup committing meanwhile yields the old or the new set,
+    never a mix.
+    """
+    with read_transaction() as conn:
+        rows = conn.execute(
+            "SELECT id, recorded_at, total_value FROM portfolio_snapshots "
+            "WHERE user_id = ? ORDER BY recorded_at, id",
+            (DEFAULT_USER,),
+        ).fetchall()
+    return [SnapshotRow(r["id"], r["recorded_at"], r["total_value"]) for r in rows]
+
+
+# --- reset ---
+
+# Child tables first, then the watchlist; users_profile is restored by seed_defaults.
+_RESET_TABLES = ("positions", "trades", "portfolio_snapshots", "chat_messages", "watchlist")
+
+
+def _reset_unit(now: str) -> None:
+    """Restore the seeded account in one BEGIN IMMEDIATE transaction (PLAN.md §8 Reset Rules).
+
+    Clears positions, trades, snapshots, chat history and the watchlist, restores $10,000
+    and the default watchlist in PLAN.md order, then records one starting snapshot. Runs on
+    a worker thread.
+    """
+    with transaction() as conn:
+        for table in _RESET_TABLES:  # fixed names, never user input
+            conn.execute(f"DELETE FROM {table} WHERE user_id = ?", (DEFAULT_USER,))
+        seed_defaults(conn, now)
+        _record_snapshot(conn, {}, now)  # no positions remain, so the total is the cash
 
 
 # --- trades ---
@@ -137,6 +174,26 @@ class Portfolio:
         async with self._lock:
             prices = self._price_map()
             return await asyncio.to_thread(_snapshot_unit, prices)
+
+    async def reset(self) -> PortfolioView:
+        """Restore $10,000 cash and the default watchlist; return the GET /api/portfolio view.
+
+        Holds the trade lock for the whole unit, so a trade sent at the same moment lands
+        entirely before the reset (and is wiped) or entirely after it. Market data keeps
+        running from the current source (PLAN.md §8 Reset Rules).
+        """
+        async with self._lock:
+            await asyncio.to_thread(_reset_unit, utc_now_iso())
+            await self._sync_priced_tickers()
+            return await self.get_portfolio()  # inside the lock: exactly the reset state
+
+    async def get_history(self) -> list[dict[str, object]]:
+        """At most 500 snapshots, oldest first, spaced evenly by time (PLAN.md §8)."""
+        rows = await asyncio.to_thread(_history_unit)
+        return [
+            {"total_value": row.total_value, "recorded_at": row.recorded_at}
+            for row in downsample_by_time(rows)
+        ]
 
     async def get_portfolio(self) -> PortfolioView:
         """Cash, positions and live valuation (PLAN.md §8).
