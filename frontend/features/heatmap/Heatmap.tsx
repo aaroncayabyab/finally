@@ -4,15 +4,18 @@
 // from the frozen heatLayoutStore (they change only on a refetch, a price gained or lost, or every
 // TREEMAP_RELAYOUT_MS), tile colors and labels from the live portfolio throttled to HEAT_COLOR_MS,
 // so tiles never reorder between ticks (T-02-30). Server tickers render as React text only (T-02-22).
+// After a chat action a tile glows through an accent overlay rect, since box-shadow does not paint
+// on SVG (03-UI-SPEC "AI did this highlight", CHATUI-05; RESEARCH Pitfall 12).
 "use client";
 
-import { memo, useCallback, useEffect, useMemo, type ReactElement } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, type ReactElement } from "react";
 import { Tooltip, Treemap, type TreemapNode } from "recharts";
 import { useStore } from "zustand";
 
 import { Panel, PanelState } from "@/components/Panel";
 import { Skeleton } from "@/components/Skeleton";
 import { useElementSize } from "@/hooks/useElementSize";
+import { useGlow } from "@/hooks/useGlow";
 import { useLivePortfolio } from "@/hooks/useLivePortfolio";
 import { useThrottledValue } from "@/hooks/useThrottledValue";
 import { refreshPortfolio, usePortfolioResource } from "@/lib/account/accountStore";
@@ -29,6 +32,7 @@ import {
 } from "@/lib/format";
 import type { LivePortfolio, LivePosition } from "@/lib/portfolio/derive";
 import { heatColor, heatLayoutStore, startHeatLayout } from "@/lib/portfolio/heatmap";
+import type { HighlightSource } from "@/lib/ui/highlightStore";
 import { selectTicker, useSelected } from "@/lib/ui/selectionStore";
 
 const LOAD_ERROR = "Couldn't load your portfolio. Check that the server is running, then retry.";
@@ -38,6 +42,9 @@ const LABEL_INSET = 8;
 const LABEL_LINE = 16;
 const MIN_LABEL = { width: 32, height: 20 };
 const MIN_PCT_LABEL = { width: 56, height: 36 };
+
+const GLOW = "highlight-accent-svg";
+const GLOW_SOURCES: readonly HighlightSource[] = ["ai"];
 
 const INK: Record<Sign, string> = {
   up: "text-up",
@@ -216,6 +223,9 @@ type HeatTileProps = {
 /** One tile: SVG only, since the treemap renders it inside its own <svg>. */
 function HeatTile({ node, position, selected }: HeatTileProps): ReactElement {
   const { x, y, name, depth } = node;
+  // Hooks before the root-node early return (rules of hooks).
+  const glowRef = useRef<SVGRectElement>(null);
+  const glow = useGlow({ ref: glowRef, ticker: name, className: GLOW, sources: GLOW_SOURCES });
   if (depth === 0) return <g />;
   // A very small position can be squeezed below zero by the tile gap; it keeps its (empty) tile.
   const width = Math.max(0, node.width);
@@ -229,6 +239,7 @@ function HeatTile({ node, position, selected }: HeatTileProps): ReactElement {
       data-testid={`heatmap-tile-${name}`}
       data-pnl-sign={sign}
       data-selected={selected ? "true" : "false"}
+      data-highlight={glow?.source}
       className="group"
       style={{ cursor: "pointer" }}
       onClick={() => selectTicker(name)}
@@ -259,6 +270,22 @@ function HeatTile({ node, position, selected }: HeatTileProps): ReactElement {
           style={{ stroke: "var(--color-accent)" }}
           strokeWidth={2}
           pointerEvents="none"
+        />
+      )}
+      {/* The transient glow sits on top of the fill and the selected outline, under the labels.
+          Its base opacities are 0, so it is invisible once its animation ends. */}
+      {glow !== undefined && width > 2 && height > 2 && (
+        <rect
+          ref={glowRef}
+          x={x + 1}
+          y={y + 1}
+          width={width - 2}
+          height={height - 2}
+          rx={3}
+          style={{ stroke: "var(--color-accent)", fill: "var(--color-accent)" }}
+          strokeWidth={2}
+          pointerEvents="none"
+          className={GLOW}
         />
       )}
       {showLabels && (
