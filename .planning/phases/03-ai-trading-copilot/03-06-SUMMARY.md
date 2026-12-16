@@ -209,7 +209,7 @@ status: complete
 - `frontend/features/chat/MessageList.tsx`: log, states, loading row, auto-scroll
 - `frontend/features/chat/Composer.tsx`: textarea, Send, hint and counter
 - `frontend/features/chat/ChatPanel.tsx`: panel composition and props
-- `frontend/features/chat/Receipt.test.tsx` (new, 21 tests), `Composer.test.tsx` (new, 12 tests), `ChatPanel.test.tsx` (16 state tests, 2 Panel tests and 2 composer tests added; the 4 tracer tests are unchanged and still pass)
+- `frontend/features/chat/Receipt.test.tsx` (new, 20 tests), `Composer.test.tsx` (new, 12 tests), `ChatPanel.test.tsx` (16 state tests, 2 Panel tests and 2 composer tests added; the 4 tracer tests are unchanged and still pass)
 
 ## Decisions Made
 
