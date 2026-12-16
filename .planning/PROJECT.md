@@ -37,18 +37,16 @@ Telling the AI "buy 10 NVDA" and watching the trade execute, the position appear
 - ✓ AI chat: LiteLLM → `gpt-6-luna` (exact pin 1.113.4, frozen lock), structured outputs, `reasoning_effort="low"`, 30 s timeout; portfolio context plus the last 20 messages; watchlist changes then trades auto-executed, each LLM trade validated by `TradeRequest`; results stored — Phase 3
 - ✓ Chat history endpoint, deterministic `LLM_MOCK=true` table, clean 502/503/504 with nothing executed or stored on failure — Phase 3
 - ✓ AI chat panel: history restore, loading state, inline receipts and failures, Retry, "AI did this" glow on watchlist row, position row and heatmap tile, no-key notice — Phase 3
+- ✓ Multi-stage Dockerfile (Node export → Python 3.12 + uv, single worker), `.dockerignore` keeping `.env`/dbs/venvs/node_modules out, `finally-data` volume, 127.0.0.1-only publishing — Phase 4
+- ✓ Idempotent start/stop scripts for macOS/Linux and Windows PowerShell 5.1, docker-compose on the same container/volume/port, stale-image warning via revision label — Phase 4
+- ✓ Clean shutdown with browsers connected: a chained SIGTERM flag ends open SSE streams, so `docker stop` exits 0 in under a second — Phase 4
+- ✓ PLAN.md §12 unit coverage audited (backend pytest + frontend Vitest, 137 verified citations) — Phase 4
+- ✓ Playwright E2E suite (33 tests: every §12 scenario incl. SSE restart and no-key 503) plus an opt-in packaging project (8 tests) against throwaway `finally-e2e*` containers — Phase 4
 
 ### Active
 
 **Polish (Phase 3 UAT observations, passed by the user):**
 - [ ] Header at 1024 px with a 7-figure total overflows (Reset account off-screen); receipt fill price ellipsized at the chat dock width; composer scrollbar after a two-line message; faint, truncated 503 placeholder; positions table's % Change behind a horizontal scroll at 1280×720 with chat open
-
-**Packaging and testing (PLAN.md §11–12):**
-- [ ] Multi-stage Dockerfile, docker-compose, start/stop scripts (macOS/Linux and Windows), named volume, 127.0.0.1 binding
-- [ ] Full backend unit coverage of PLAN.md §12 scenarios
-- [ ] Frontend unit tests (React Testing Library)
-- [ ] Playwright E2E suite covering every PLAN.md §12 scenario, with `LLM_MOCK=true`
-- [ ] Server stops cleanly while browsers are connected: open SSE streams end on shutdown, so Ctrl+C / `docker stop` / stop scripts don't hang (found in Phase 2 UAT: uvicorn waits forever on "Waiting for connections to close")
 
 ### Out of Scope
 
@@ -78,9 +76,9 @@ Telling the AI "buy 10 NVDA" and watching the trade execute, the position appear
 
 | Decision | Rationale | Outcome |
 |----------|-----------|---------|
-| Build all of PLAN.md | The user wants the full spec delivered | — Pending |
+| Build all of PLAN.md | The user wants the full spec delivered | ✓ Validated — Phase 4 (all 4 phases complete) |
 | "Modern fintech" look overrides PLAN.md's "Bloomberg terminal" wording | User choice: a Robinhood/TradingView feel (spacious, rounded panels, smooth animation, glow accents) while keeping every PLAN.md panel and the color scheme | ✓ Validated — Phase 2 |
-| "Production ready" = robust error handling + full test coverage | User choice; packaging is built as in PLAN.md, cloud deploy excluded | — Pending |
+| "Production ready" = robust error handling + full test coverage | User choice; packaging is built as in PLAN.md, cloud deploy excluded | ✓ Validated — Phase 4 |
 | Fix the four existing-code concerns as part of this project | User choice; small and best done before routes build on them | — Pending |
 | Flash on the displayed (rounded) price, never on first paint or reconnect | Raw-price changes can be invisible; deviates from PLAN.md §10 (MKT-02) | ✓ Validated — Phase 2 |
 | Skip the snapshot and return a null total when a held ticker has no price | PLAN.md is silent; avoids recording wrong values (SNAP-02) | — Pending |
@@ -95,6 +93,8 @@ Telling the AI "buy 10 NVDA" and watching the trade execute, the position appear
 | P&L chart gaps follow the backend thinning tiers and downsample step, not a fixed 5-minute rule | A fixed threshold blanked thinned history older than a day (Phase 2 CR-01) | ✓ Validated — Phase 2 |
 | Browser and server value unrealized P&L from the reported 4 dp quantity and avg_cost | Keeps the UI and `GET /api/portfolio` identical; leaves up to ~1¢ difference against cash actually spent (review WR-02, open) | ✓ Decided — Phase 2 |
 | `Portfolio.trade` callers must pass `TradeRequest`-validated input; Phase 3 owns validating LLM trades (UAT D-3) | Only caller in Phase 1 is the HTTP route behind `TradeRequest`; fix the misleading docstring and carry the rule into CHAT-04 | ✓ Validated — Phase 3 (chat executor validates; docstring fixed) |
+| Container runs as root (T-04-06 / AR-04-01) | Existing `finally-data` volume holds a root-owned database and the port is loopback-only; revisit before any cloud deployment | ✓ Accepted — Phase 4 |
+| E2E and packaging suites touch only `finally-e2e*` containers/volumes on ports ≠ 8000 | Running tests must never reset or delete the user's real account | ✓ Validated — Phase 4 |
 
 ## Evolution
 
@@ -114,4 +114,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-12-16 after Phase 3*
+*Last updated: 2026-12-16 after Phase 4*

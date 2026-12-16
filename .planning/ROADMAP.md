@@ -15,7 +15,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 1: Backend Trading API** - Fixes, shared Portfolio service, portfolio/trade/watchlist/reset/history endpoints, snapshots and cleanup (completed 2026-12-15)
 - [x] **Phase 2: Trading Workstation UI** - Live dark-fintech frontend: watchlist, main chart, heatmap, P&L chart, positions, trade bar, header and reset (completed 2026-12-15)
 - [x] **Phase 3: AI Trading Copilot** - LLM chat (mock first, then gpt-6-luna) that auto-executes trades and watchlist changes, plus the chat sidebar (completed 2026-12-16)
-- [ ] **Phase 4: Packaging & E2E Verification** - Docker image, volume, start/stop scripts, compose, and complete unit + Playwright coverage
+- [x] **Phase 4: Packaging & E2E Verification** - Docker image, volume, start/stop scripts, compose, and complete unit + Playwright coverage (completed 2026-12-16)
 
 ## Phase Details
 
@@ -155,7 +155,7 @@ Plans:
   3. Without an OpenAI key in `.env`, the containerized app works fully except chat, which shows its 503 notice. The image contains no `.env`, `node_modules` or local database
   4. The Playwright suite in `test/` passes against a fresh container (no volume, `LLM_MOCK=true`, simulator). It covers fresh start, add and remove ticker, buy, sell, heatmap and P&L chart, mocked chat with an inline trade, an inline failure and history after refresh, reset, and SSE reconnection
   5. Backend pytest and frontend Vitest cover every PLAN.md §12 unit scenario, and all suites pass with clean backend lint
-**Plans:** 5/5 plans executed
+**Plans:** 5/5 plans complete
 
 Plans:
 **Wave 1**
@@ -186,4 +186,4 @@ Phases execute in numeric order: 1 → 2 → 3 → 4
 | 1. Backend Trading API | 8/8 | Complete    | 2026-12-15 |
 | 2. Trading Workstation UI | 14/14 | Complete    | 2026-12-15 |
 | 3. AI Trading Copilot | 10/10 | Complete    | 2026-12-16 |
-| 4. Packaging & E2E Verification | 5/5 | In Progress | - |
+| 4. Packaging & E2E Verification | 5/5 | Complete    | 2026-12-16 |
