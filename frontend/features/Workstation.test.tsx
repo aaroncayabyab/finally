@@ -213,6 +213,18 @@ describe("Workstation", () => {
     );
   });
 
+  it("leaves the chat slot empty below 1280 px, with the panel in the drawer", async () => {
+    mockDefaultApi();
+    render(<Workstation />);
+    await screen.findByTestId("watchlist-row-NVDA");
+
+    const slot = screen.getByTestId("chat-slot");
+    expect(slot).toHaveAttribute("data-slot", "chat");
+    expect(slot).toBeEmptyDOMElement();
+    expect(slot).toHaveClass("empty:hidden", "xl:pl-4");
+    expect(within(screen.getByTestId("chat-drawer")).getByTestId("chat-panel")).toBeInTheDocument();
+  });
+
   it("docks the chat panel in the chat slot from 1280 px up, with a collapse control", async () => {
     stubMatchMedia(desktop);
     mockDefaultApi();

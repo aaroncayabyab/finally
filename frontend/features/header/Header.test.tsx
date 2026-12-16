@@ -8,6 +8,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Header } from "@/features/header/Header";
 import { _resetAccountForTests, accountStore } from "@/lib/account/accountStore";
 import type { Portfolio, Position, PriceRow } from "@/lib/api/types";
+import { _resetChatLayoutForTests, openChatDrawer } from "@/lib/chat/chatLayoutStore";
+import { _resetChatForTests, chatStore } from "@/lib/chat/chatStore";
 import { marketStore } from "@/lib/market/marketStore";
 import { _resetPriceStreamForTests, connectPrices } from "@/lib/market/priceStream";
 import { FakeEventSource } from "@/testing/fakeEventSource";
@@ -66,6 +68,8 @@ describe("Header", () => {
     FakeEventSource.reset();
     marketStore.setState(marketStore.getInitialState(), true);
     _resetAccountForTests();
+    _resetChatForTests();
+    _resetChatLayoutForTests();
   });
 
   afterEach(() => {
@@ -175,5 +179,60 @@ describe("Header", () => {
     render(<Header />);
     expect(banner().getByRole("heading", { level: 1, name: "FinAlly" })).toBeInTheDocument();
     expect(banner().getByTestId("connection-status")).toHaveAttribute("data-state", "connecting");
+  });
+
+  it("renders the chat toggle between the status pill and Reset account", () => {
+    render(<Header />);
+    expect(banner().queryByTestId("chat-toggle") !== null).toBe(true);
+
+    const pill = banner().getByTestId("connection-status");
+    const toggle = banner().getByTestId("chat-toggle");
+    const reset = banner().getByTestId("reset-button");
+    expect(pill.compareDocumentPosition(toggle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(toggle.compareDocumentPosition(reset) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // The same right-aligned group as the pill and Reset.
+    expect(toggle.parentElement).toBe(reset.parentElement);
+  });
+
+  it("names, sizes and hides the chat toggle as the UI-SPEC says", () => {
+    render(<Header />);
+    const toggle = banner().getByTestId("chat-toggle");
+
+    expect(toggle).toHaveAccessibleName("Open FinAlly AI");
+    expect(toggle).toHaveAttribute("title", "FinAlly AI");
+    expect(toggle).toHaveAttribute("aria-controls", "chat-drawer");
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(toggle).toHaveAttribute("data-variant", "ghost");
+    expect(toggle).toHaveClass("size-8", "p-0", "pointer-coarse:size-11", "xl:hidden");
+    expect(toggle).toHaveClass("text-ink-muted", "enabled:hover:text-ink");
+    expect(toggle.querySelector("svg")).not.toHaveClass("animate-spin");
+
+    act(() => openChatDrawer());
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("swaps the toggle icon for a spinner and says so while a reply is pending", () => {
+    render(<Header />);
+    act(() => chatStore.setState({ pending: true }));
+
+    const toggle = banner().getByTestId("chat-toggle");
+    expect(toggle).toHaveAccessibleName("Open FinAlly AI (replying)");
+    expect(toggle.querySelector("svg")).toHaveClass("animate-spin", "motion-reduce:animate-none");
+    expect(toggle).toHaveClass("size-8");
+
+    act(() => chatStore.setState({ pending: false }));
+    expect(toggle).toHaveAccessibleName("Open FinAlly AI");
+  });
+
+  it("wraps to two rows below lg and is one 64 px row from lg up", () => {
+    render(<Header />);
+    const header = screen.getByRole("banner");
+    expect(header).toHaveClass("flex-wrap", "lg:h-16", "lg:flex-nowrap", "lg:py-0");
+    expect(header).not.toHaveClass("md:h-16", "md:flex-nowrap", "md:py-0");
+
+    // The stats group: second row below lg, inline from lg up.
+    const stats = banner().getByText("Portfolio value").parentElement?.parentElement;
+    expect(stats).toHaveClass("order-last", "w-full", "lg:order-none", "lg:w-auto");
+    expect(stats).not.toHaveClass("md:order-none", "md:w-auto");
   });
 });
