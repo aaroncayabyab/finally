@@ -104,8 +104,8 @@
 
 ### Testing
 
-- [ ] **TEST-01**: Backend pytest covers PLAN.md §12: market data, trade execution and P&L (including selling more than held, insufficient cash and selling at a loss), concurrency of overlapping trades, snapshot cleanup tiers and idempotence, history downsampling, LLM parsing (valid and malformed), the chat execution flow, and every route's status codes and response shapes
-- [ ] **TEST-02**: Frontend unit tests (Vitest + React Testing Library) cover component rendering with mock data, flash triggering rules, watchlist add/remove, portfolio calculations, and chat rendering, receipts and loading state
+- [x] **TEST-01**: Backend pytest covers PLAN.md §12: market data, trade execution and P&L (including selling more than held, insufficient cash and selling at a loss), concurrency of overlapping trades, snapshot cleanup tiers and idempotence, history downsampling, LLM parsing (valid and malformed), the chat execution flow, and every route's status codes and response shapes
+- [x] **TEST-02**: Frontend unit tests (Vitest + React Testing Library) cover component rendering with mock data, flash triggering rules, watchlist add/remove, portfolio calculations, and chat rendering, receipts and loading state
 - [ ] **TEST-03**: A Playwright suite in `test/` runs from the host against the container (no volume, `LLM_MOCK=true`, simulator) and covers: fresh start, add/remove ticker, buy, sell, heatmap and P&L chart rendering, mocked chat with an inline trade and an inline failure plus history after refresh, reset, and SSE reconnection
 - [ ] **TEST-04**: All test suites pass, and the backend lint is clean, before the milestone is complete
 
@@ -217,8 +217,8 @@ Which phases cover which requirements. Updated during roadmap creation.
 | PKG-03 | Phase 4 | Pending |
 | PKG-04 | Phase 4 | Pending |
 | PKG-05 | Phase 4 | Pending |
-| TEST-01 | Phase 4 | Pending |
-| TEST-02 | Phase 4 | Pending |
+| TEST-01 | Phase 4 | Complete |
+| TEST-02 | Phase 4 | Complete |
 | TEST-03 | Phase 4 | Pending |
 | TEST-04 | Phase 4 | Pending |
 
