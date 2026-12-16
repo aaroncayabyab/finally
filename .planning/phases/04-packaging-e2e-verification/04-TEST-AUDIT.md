@@ -96,3 +96,28 @@ Run on 2026-12-16 at HEAD `fff1621`:
 The one skipped Vitest file is `frontend/features/perf.spike.test.tsx`, skipped on purpose: it is gated by `FINALLY_PERF` (`describe.skipIf(!process.env.FINALLY_PERF)`) and is a manual performance spike, not a unit test.
 
 Plan 04-05 appends the final full-gate results here.
+
+## Final gate (TEST-04, plan 04-05)
+
+- **Date:** 2026-12-16
+- **HEAD:** `ef06360` (plan 04-05 Task 1 commit: packaging specs on top of `e097449`)
+- **Where:** every command below ran from the repository root or `backend/`, with the sandbox disabled where it needs Docker or a local port (backend pytest's shutdown subprocess test, every Playwright run)
+
+| Gate | Command | Result |
+|---|---|---|
+| Backend pytest, dev venv (Python 3.14.2) | `cd backend && .venv/bin/python -m pytest -q -rs tests` | 506 passed, 0 failed, no SKIPPED line |
+| Backend pytest, Python 3.12.12 (the image's runtime) | `cd backend && UV_PROJECT_ENVIRONMENT=<tmp>/finally-py312 uv run --locked --python 3.12 python -m pytest -q tests` | 506 passed, 0 failed |
+| Ruff lint | `.venv/bin/ruff check app tests` | ruff check clean ("All checks passed!") |
+| Ruff format | `.venv/bin/ruff format --check app tests` | ruff format clean (80 files already formatted) |
+| Frontend Vitest | `npm --prefix frontend test` | Test Files 37 passed, 1 skipped; Tests 583 passed, 1 skipped (the intentional `FINALLY_PERF` perf spike) |
+| Frontend lint | `npm --prefix frontend run lint` | eslint clean (exit 0, no findings) |
+| Frontend typecheck | `npm --prefix frontend run typecheck` | tsc clean (exit 0) |
+| E2E typecheck | `npm --prefix test run typecheck` | tsc clean (exit 0) |
+| Playwright `e2e` + `nokey` | `npm --prefix test test` | 33 passed (30 e2e + 3 nokey), 0 failed, 0 flaky |
+| Playwright `packaging` | `npm --prefix test run test:packaging` | 8 passed, 0 failed (image 4, persistence 1, scripts 2, compose 1) |
+| Leftover resources | `docker ps -a -q --filter name=finally-e2e`, `docker volume ls -q --filter name=finally-e2e`, `docker image ls -q finally:e2e-persist` | all empty; only the `finally:e2e` build image remains, by design |
+| User data untouched | `docker volume inspect finally-data` | exists; the `finally` container, `finally-data` volume and `finally:latest` image were never named by any command |
+
+Empty-suite edge (TEST-04): pytest exits 5, Vitest exits 1 and Playwright exits 1 when they collect no tests, so an emptied suite fails its gate rather than passing silently.
+
+Still for a human at end of phase (no Windows host; the agent must not read `.env` or use the user's data): the Windows start/stop scripts, the start script and compose against the user's own `finally-data` account with the real model, and the visual polish of the packaged app.
