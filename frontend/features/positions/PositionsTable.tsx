@@ -2,11 +2,15 @@
 // The positions panel (02-UI-SPEC "Positions table", PFUI-03): every holding in server order,
 // valued at live SSE prices in the browser (useLivePortfolio, shared with the header and heatmap
 // so they always agree). Prices update in place without flashes. A row click selects its ticker
-// (MKT-04), which also prefills the trade bar through selectSeq.
+// (MKT-04), which also prefills the trade bar through selectSeq. After a chat action the row
+// glows with an accent tint on its cells (03-UI-SPEC "AI did this highlight", CHATUI-05).
 "use client";
+
+import { useRef } from "react";
 
 import { Panel, PanelState } from "@/components/Panel";
 import { Skeleton } from "@/components/Skeleton";
+import { useGlow } from "@/hooks/useGlow";
 import { useLivePortfolio } from "@/hooks/useLivePortfolio";
 import { refreshPortfolio, usePortfolioResource } from "@/lib/account/accountStore";
 import { cn } from "@/lib/cn";
@@ -21,6 +25,7 @@ import {
   withGlyph,
 } from "@/lib/format";
 import type { LivePosition } from "@/lib/portfolio/derive";
+import type { HighlightSource } from "@/lib/ui/highlightStore";
 import { selectTicker, useSelected } from "@/lib/ui/selectionStore";
 
 const SKELETON_ROWS = 3;
@@ -28,7 +33,14 @@ const SKELETON_ROWS = 3;
 const PORTFOLIO_LOAD_ERROR =
   "Couldn't load your portfolio. Check that the server is running, then retry.";
 const POSITIONS_EMPTY_HEADING = "No positions yet";
-const POSITIONS_EMPTY_BODY = "Buy shares from the trade bar to open your first position.";
+const POSITIONS_EMPTY_BODY =
+  "Buy shares from the trade bar to open your first position. Or ask FinAlly.";
+
+/** The AI glow tints the cells: box-shadow on a <tr> does not paint reliably (Pitfall 12). */
+const GLOW = "highlight-accent-fill";
+const GLOW_SOURCES: readonly HighlightSource[] = ["ai"];
+/** Module level, so useGlow sees a stable function. */
+const rowCells = (row: Element): Element[] => Array.from(row.children);
 
 const SIGN_INK: Record<Sign, string> = {
   up: "text-up",
@@ -51,13 +63,23 @@ function SkeletonRow() {
 }
 
 /** A right-aligned numeric cell; null text renders a muted em dash. */
-function NumCell({ text, className }: { text: string | null; className?: string }) {
+function NumCell({
+  text,
+  className,
+  glow,
+}: {
+  text: string | null;
+  className?: string;
+  /** The row's glow class while it is active, kept here so a recolor never drops it. */
+  glow?: string | false;
+}) {
   const missing = text === null || text === DASH;
   return (
     <td
       className={cn(
         "px-3 text-right whitespace-nowrap tabular-nums",
         missing ? "text-ink-muted" : className,
+        glow,
       )}
     >
       {missing ? DASH : text}
@@ -69,10 +91,21 @@ function PositionRow({ position, selected }: { position: LivePosition; selected:
   const { ticker, pnl, pnlPct } = position;
   const pnlSign = signOf(pnl);
   const pctSign = signOf(pnlPct);
+  const el = useRef<HTMLTableRowElement>(null);
+  const active = useGlow({
+    ref: el,
+    ticker,
+    className: GLOW,
+    sources: GLOW_SOURCES,
+    targets: rowCells,
+  });
+  const glow = active !== undefined && GLOW;
   return (
     <tr
+      ref={el}
       data-testid={`position-row-${ticker}`}
       data-selected={selected ? "true" : "false"}
+      data-highlight={active?.source}
       onClick={() => selectTicker(ticker)}
       className={cn(
         "h-9 cursor-pointer border-b border-border text-sm leading-5 text-ink",
@@ -80,7 +113,7 @@ function PositionRow({ position, selected }: { position: LivePosition; selected:
         selected && "glow-selected bg-raised",
       )}
     >
-      <td className="relative px-3 text-left">
+      <td className={cn("relative px-3 text-left", glow)}>
         {selected && (
           <span aria-hidden="true" className="absolute inset-y-0 left-0 w-0.5 bg-accent" />
         )}
@@ -97,16 +130,18 @@ function PositionRow({ position, selected }: { position: LivePosition; selected:
           {ticker}
         </button>
       </td>
-      <NumCell text={formatQty(position.quantity)} />
-      <NumCell text={formatPrice(position.avg_cost)} />
-      <NumCell text={position.price === null ? null : formatPrice(position.price)} />
+      <NumCell text={formatQty(position.quantity)} glow={glow} />
+      <NumCell text={formatPrice(position.avg_cost)} glow={glow} />
+      <NumCell text={position.price === null ? null : formatPrice(position.price)} glow={glow} />
       <NumCell
         text={pnl === null ? null : withGlyph(formatSignedMoney(pnl), pnlSign)}
         className={SIGN_INK[pnlSign]}
+        glow={glow}
       />
       <NumCell
         text={pnlPct === null ? null : withGlyph(formatSignedPct(pnlPct), pctSign)}
         className={SIGN_INK[pctSign]}
+        glow={glow}
       />
     </tr>
   );

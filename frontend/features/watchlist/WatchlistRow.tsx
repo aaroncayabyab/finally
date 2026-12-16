@@ -4,75 +4,53 @@
 // the rows whose ticker changed (UI-03). The row is a plain container whose click selects for
 // pointer users (MKT-04); a real button holding the ticker selects for keyboard and
 // assistive-tech users. The remove control is that button's sibling and never selects, so no
-// interactive control is nested inside another (review WR-05).
+// interactive control is nested inside another (review WR-05). The accent glow comes from the
+// shared highlight store, for a manual add or duplicate ("user") and for the AI ("ai").
 "use client";
 
 import { X } from "lucide-react";
-import { memo, useLayoutEffect, useRef, type MouseEvent } from "react";
+import { memo, useRef, type MouseEvent } from "react";
 
 import { IconButton } from "@/components/Button";
 import { ChangeChip } from "@/components/ChangeChip";
 import { FlashPrice } from "@/components/FlashPrice";
 import { Sparkline } from "@/components/Sparkline";
+import { useGlow } from "@/hooks/useGlow";
 import type { WatchlistEntry } from "@/lib/api/types";
 import { cn } from "@/lib/cn";
 import { usePrice } from "@/lib/market/marketStore";
+import type { HighlightSource } from "@/lib/ui/highlightStore";
 
 const HIGHLIGHT = "highlight-accent";
+const GLOW_SOURCES: readonly HighlightSource[] = ["ai", "user"];
 
 export type WatchlistRowProps = {
   entry: WatchlistEntry;
   selected: boolean;
-  /** Shows the 1.5 s accent glow (a new or duplicate add). */
-  highlighted: boolean;
-  /** Changes on every highlight request, so a repeat highlight restarts the glow. */
-  highlightSeq: number;
   /** The ticker is held, so its price keeps streaming after removal. */
   held: boolean;
   /** A removal of this ticker is in flight. */
   removing: boolean;
   onSelect: (ticker: string) => void;
   onRemove: (ticker: string) => void;
-  onHighlightEnd: (ticker: string) => void;
 };
 
 export const WatchlistRow = memo(function WatchlistRow({
   entry,
   selected,
-  highlighted,
-  highlightSeq,
   held,
   removing,
   onSelect,
   onRemove,
-  onHighlightEnd,
 }: WatchlistRowProps) {
   const { ticker } = entry;
   const live = usePrice(ticker);
   const price = live?.price ?? entry.price;
   const reference = live?.reference_price ?? entry.reference_price;
   const el = useRef<HTMLDivElement>(null);
-
-  // Restart the glow on a repeat request (remove, reflow, add), as FlashPrice does.
-  useLayoutEffect(() => {
-    const node = el.current;
-    if (node === null || !highlighted) return;
-    node.classList.remove(HIGHLIGHT);
-    void node.offsetWidth;
-    node.classList.add(HIGHLIGHT);
-  }, [highlighted, highlightSeq]);
-
-  // The glow ends with its own animation; price flashes inside the row bubble here and are
-  // ignored because their target is the price cell.
-  useLayoutEffect(() => {
-    const node = el.current;
-    if (node === null) return;
-    const end = (e: Event) => {
-      if (e.target === node) onHighlightEnd(ticker);
-    };
-    node.addEventListener("animationend", end);
-    return () => node.removeEventListener("animationend", end);
-  }, [ticker, onHighlightEnd]);
+  // Restart, mid-glow delay and end on the row's own animationend all live in useGlow; price
+  // flashes inside the row are ignored because their target is the price cell.
+  const glow = useGlow({ ref: el, ticker, className: HIGHLIGHT, sources: GLOW_SOURCES });
 
   const select = (e: MouseEvent<HTMLButtonElement>) => {
     e.stopPropagation(); // one selection per click, not one from the row as well
@@ -89,12 +67,13 @@ export const WatchlistRow = memo(function WatchlistRow({
       ref={el}
       data-testid={`watchlist-row-${ticker}`}
       data-selected={selected ? "true" : "false"}
+      data-highlight={glow?.source}
       onClick={() => onSelect(ticker)}
       className={cn(
         "group relative flex h-13 shrink-0 cursor-pointer items-center gap-2 border-b border-border px-3",
         "transition-colors duration-(--motion-fast) ease-out hover:bg-raised",
         selected && "glow-selected bg-raised",
-        highlighted && HIGHLIGHT,
+        glow !== undefined && HIGHLIGHT,
       )}
     >
       {selected && (

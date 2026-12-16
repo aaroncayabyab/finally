@@ -14,6 +14,7 @@ import {
 import type { WatchlistEntry } from "@/lib/api/types";
 import { marketStore } from "@/lib/market/marketStore";
 import { _resetPriceStreamForTests, connectPrices } from "@/lib/market/priceStream";
+import { _resetHighlightsForTests, highlightTickers } from "@/lib/ui/highlightStore";
 import { _resetSelectionForTests, selectionStore } from "@/lib/ui/selectionStore";
 import { TICKER_ERROR } from "@/lib/validation";
 import { FakeEventSource } from "@/testing/fakeEventSource";
@@ -134,11 +135,14 @@ describe("WatchlistPanel", () => {
     marketStore.setState(marketStore.getInitialState(), true);
     _resetAccountForTests();
     _resetSelectionForTests();
+    _resetHighlightsForTests();
     sparkRenders.clear();
   });
 
   afterEach(() => {
     _resetPriceStreamForTests();
+    _resetHighlightsForTests();
+    vi.useRealTimers();
   });
 
   describe("states", () => {
@@ -255,10 +259,13 @@ describe("WatchlistPanel", () => {
       expect(screen.queryByTestId("watchlist-add-error")).toBeNull();
       expect(posts(api)).toHaveLength(0);
       expect(row("AAPL")).toHaveClass("highlight-accent");
+      expect(row("AAPL")).toHaveAttribute("data-highlight", "user");
       expect(row("NVDA")).not.toHaveClass("highlight-accent");
+      expect(row("NVDA")).not.toHaveAttribute("data-highlight");
       // The highlight ends with its animation.
       fireEvent.animationEnd(row("AAPL"));
       expect(row("AAPL")).not.toHaveClass("highlight-accent");
+      expect(row("AAPL")).not.toHaveAttribute("data-highlight");
     });
 
     it("posts once on a double click, shows Adding… and appends the new row last", async () => {
@@ -285,6 +292,7 @@ describe("WatchlistPanel", () => {
       expect(input()).toHaveValue("");
       expect(submit()).toHaveTextContent("Add ticker");
       expect(row("PYPL")).toHaveClass("highlight-accent");
+      expect(row("PYPL")).toHaveAttribute("data-highlight", "user");
     });
 
     it("shows a server error verbatim and clears it when the input changes", async () => {
@@ -300,6 +308,40 @@ describe("WatchlistPanel", () => {
       expect(error).toHaveTextContent("ticker: Invalid ticker 'ZZZZZ'");
       await user.type(input(), "{Backspace}");
       expect(screen.queryByTestId("watchlist-add-error")).toBeNull();
+    });
+  });
+
+  describe("AI highlight", () => {
+    it("glows the row with source ai for 1500 ms through the shared store", async () => {
+      setup([entry("AAPL"), entry("NVDA")]);
+      render(<WatchlistPanel />);
+      await load();
+      vi.useFakeTimers();
+      act(() => highlightTickers(["AAPL"], "ai"));
+      expect(row("AAPL")).toHaveClass("highlight-accent");
+      expect(row("AAPL")).toHaveAttribute("data-highlight", "ai");
+      expect(row("NVDA")).not.toHaveClass("highlight-accent");
+      act(() => {
+        vi.advanceTimersByTime(1499);
+      });
+      expect(row("AAPL")).toHaveAttribute("data-highlight", "ai");
+      act(() => {
+        vi.advanceTimersByTime(1);
+      });
+      expect(row("AAPL")).not.toHaveClass("highlight-accent");
+      expect(row("AAPL")).not.toHaveAttribute("data-highlight");
+    });
+
+    it("lets a later manual glow take over an AI glow on the same row", async () => {
+      setup([entry("AAPL")]);
+      const user = userEvent.setup();
+      render(<WatchlistPanel />);
+      await load();
+      act(() => highlightTickers(["AAPL"], "ai"));
+      await user.type(input(), "aapl");
+      await user.click(submit());
+      expect(row("AAPL")).toHaveClass("highlight-accent");
+      expect(row("AAPL")).toHaveAttribute("data-highlight", "user");
     });
   });
 

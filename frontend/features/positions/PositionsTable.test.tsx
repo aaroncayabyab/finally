@@ -1,14 +1,16 @@
 // frontend/features/positions/PositionsTable.test.tsx
 // The live positions table (PFUI-03): loading, error, empty and populated states, browser-side
-// valuation in server order, unpriced and boundary values, and row selection (MKT-04).
-import { act, render, screen, within } from "@testing-library/react";
+// valuation in server order, unpriced and boundary values, row selection (MKT-04), and the
+// "AI did this" cell tint (CHATUI-05).
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { PositionsTable } from "@/features/positions/PositionsTable";
 import { _resetAccountForTests, accountStore, refreshPortfolio } from "@/lib/account/accountStore";
 import type { Portfolio, Position, PriceRow } from "@/lib/api/types";
 import { marketStore } from "@/lib/market/marketStore";
+import { _resetHighlightsForTests, highlightTickers } from "@/lib/ui/highlightStore";
 import { _resetSelectionForTests, selectionStore } from "@/lib/ui/selectionStore";
 import { mockApi } from "@/testing/mockApi";
 
@@ -64,6 +66,12 @@ describe("PositionsTable", () => {
     marketStore.setState(marketStore.getInitialState(), true);
     _resetAccountForTests();
     _resetSelectionForTests();
+    _resetHighlightsForTests();
+  });
+
+  afterEach(() => {
+    _resetHighlightsForTests();
+    vi.useRealTimers();
   });
 
   it("shows 3 skeleton rows while the portfolio loads, with no count", () => {
@@ -104,7 +112,9 @@ describe("PositionsTable", () => {
     seed(portfolio([], 10000));
     expect(screen.getByText("No positions yet")).toBeInTheDocument();
     expect(
-      screen.getByText("Buy shares from the trade bar to open your first position."),
+      screen.getByText(
+        "Buy shares from the trade bar to open your first position. Or ask FinAlly.",
+      ),
     ).toBeInTheDocument();
     expect(panel().querySelector("table")).toBeNull();
     const heading = within(panel()).getByRole("heading", { name: "Positions" });
@@ -194,5 +204,83 @@ describe("PositionsTable", () => {
     expect(selectionStore.getState()).toEqual({ selected: "MSFT", selectSeq: 2 });
     expect(row("MSFT")).toHaveAttribute("data-selected", "true");
     expect(row("AAPL")).not.toHaveClass("glow-selected");
+  });
+
+  describe("AI highlight", () => {
+    const tds = (ticker: string) => Array.from(row(ticker).querySelectorAll("td"));
+
+    function seedTwo(): void {
+      seed(portfolio([position("AAPL", 10, 190), position("MSFT", 1, 400)]));
+      tick([
+        ["AAPL", 192.5],
+        ["MSFT", 401],
+      ]);
+    }
+
+    it("tints every cell of the affected row with source ai for 1500 ms", () => {
+      vi.useFakeTimers();
+      render(<PositionsTable />);
+      seedTwo();
+      act(() => highlightTickers(["MSFT"], "ai"));
+
+      expect(row("MSFT")).toHaveAttribute("data-highlight", "ai");
+      expect(tds("MSFT")).toHaveLength(6);
+      for (const td of tds("MSFT")) expect(td).toHaveClass("highlight-accent-fill");
+      // The row itself carries no box-shadow glow; other rows are untouched.
+      expect(row("MSFT")).not.toHaveClass("highlight-accent");
+      expect(row("AAPL")).not.toHaveAttribute("data-highlight");
+      for (const td of tds("AAPL")) expect(td).not.toHaveClass("highlight-accent-fill");
+
+      // A live tick that recolors the P&L cells keeps the tint.
+      tick([
+        ["AAPL", 192.5],
+        ["MSFT", 399],
+      ]);
+      expect(tds("MSFT")[4]).toHaveClass("text-down", "highlight-accent-fill");
+
+      act(() => {
+        vi.advanceTimersByTime(1500);
+      });
+      expect(row("MSFT")).not.toHaveAttribute("data-highlight");
+      for (const td of tds("MSFT")) expect(td).not.toHaveClass("highlight-accent-fill");
+    });
+
+    it("ignores a manual (user) highlight", () => {
+      render(<PositionsTable />);
+      seedTwo();
+      act(() => highlightTickers(["MSFT"], "user"));
+      expect(row("MSFT")).not.toHaveAttribute("data-highlight");
+      for (const td of tds("MSFT")) expect(td).not.toHaveClass("highlight-accent-fill");
+    });
+
+    it("ends the tint on a cell's animationend", () => {
+      render(<PositionsTable />);
+      seedTwo();
+      act(() => highlightTickers(["AAPL"], "ai"));
+      fireEvent.animationEnd(tds("AAPL")[2]);
+      expect(row("AAPL")).not.toHaveAttribute("data-highlight");
+      for (const td of tds("AAPL")) expect(td).not.toHaveClass("highlight-accent-fill");
+    });
+
+    it("shows only the remaining tint on a row that mounts mid-glow", () => {
+      vi.useFakeTimers();
+      render(<PositionsTable />);
+      seed(portfolio([position("AAPL", 10, 190)]));
+      act(() => highlightTickers(["MSFT"], "ai"));
+      act(() => {
+        vi.advanceTimersByTime(600);
+      });
+      // The post-reply refetch brings the new position 600 ms into the glow.
+      seed(portfolio([position("AAPL", 10, 190), position("MSFT", 1, 400)]));
+      expect(row("MSFT")).toHaveAttribute("data-highlight", "ai");
+      for (const td of tds("MSFT")) {
+        expect(td).toHaveClass("highlight-accent-fill");
+        expect(td.style.animationDelay).toBe("-600ms");
+      }
+      act(() => {
+        vi.advanceTimersByTime(900);
+      });
+      expect(row("MSFT")).not.toHaveAttribute("data-highlight");
+    });
   });
 });

@@ -24,9 +24,6 @@ import { WatchlistRow } from "./WatchlistRow";
 const SKELETON_ROWS = 10;
 const LOAD_ERROR = "Couldn't load your watchlist. Check that the server is running, then retry.";
 
-/** The row to glow and a counter, so a repeat request for the same row restarts the glow. */
-type Highlight = { ticker: string; seq: number };
-
 function SkeletonRows() {
   return (
     <div aria-hidden="true">
@@ -56,7 +53,6 @@ export function WatchlistPanel({ className }: { className?: string } = {}) {
   const selected = useSelected();
 
   const [message, setMessage] = useState<WatchlistMessage | null>(null);
-  const [highlight, setHighlight] = useState<Highlight | null>(null);
   const [removing, setRemoving] = useState<ReadonlySet<string>>(() => new Set());
 
   const entries = watchlist.data;
@@ -65,14 +61,6 @@ export function WatchlistPanel({ className }: { className?: string } = {}) {
     () => new Set(portfolio.data?.positions.map((p) => p.ticker) ?? []),
     [portfolio.data],
   );
-
-  const onHighlight = useCallback((ticker: string) => {
-    setHighlight((h) => ({ ticker, seq: (h?.seq ?? 0) + 1 }));
-  }, []);
-
-  const onHighlightEnd = useCallback((ticker: string) => {
-    setHighlight((h) => (h?.ticker === ticker ? null : h));
-  }, []);
 
   const onRemove = useCallback(async (ticker: string) => {
     setRemoving((s) => new Set(s).add(ticker));
@@ -111,23 +99,18 @@ export function WatchlistPanel({ className }: { className?: string } = {}) {
       />
     );
   } else {
-    body = entries.map((entry) => {
-      const isHighlighted = highlight?.ticker === entry.ticker;
-      return (
-        <WatchlistRow
-          key={entry.ticker}
-          entry={entry}
-          selected={selected === entry.ticker}
-          highlighted={isHighlighted}
-          highlightSeq={isHighlighted ? highlight.seq : 0}
-          held={held.has(entry.ticker)}
-          removing={removing.has(entry.ticker)}
-          onSelect={selectTicker}
-          onRemove={handleRemove}
-          onHighlightEnd={onHighlightEnd}
-        />
-      );
-    });
+    // Each row reads its own glow from the shared highlight store (manual add and AI alike).
+    body = entries.map((entry) => (
+      <WatchlistRow
+        key={entry.ticker}
+        entry={entry}
+        selected={selected === entry.ticker}
+        held={held.has(entry.ticker)}
+        removing={removing.has(entry.ticker)}
+        onSelect={selectTicker}
+        onRemove={handleRemove}
+      />
+    ));
   }
 
   return (
@@ -139,12 +122,7 @@ export function WatchlistPanel({ className }: { className?: string } = {}) {
       className={cn("h-full", className)}
       bodyClassName="flex flex-col"
     >
-      <AddTickerForm
-        tickers={tickers}
-        message={message}
-        onMessage={setMessage}
-        onHighlight={onHighlight}
-      />
+      <AddTickerForm tickers={tickers} message={message} onMessage={setMessage} />
       <div className="min-h-0 flex-1 overflow-y-auto border-t border-border">{body}</div>
     </Panel>
   );
