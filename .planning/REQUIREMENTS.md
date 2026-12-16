@@ -55,7 +55,7 @@
 - [x] **CHAT-03**: The prompt includes the system prompt from PLAN.md §9, the current portfolio context (cash, positions with P&L, watchlist with live prices, total value) and the last 20 messages, including past action results
 - [x] **CHAT-04**: Watchlist changes execute before trades. Trades execute in order and independently, through the same validation and service layer as manual trades. Each action gets its own result (executed/failed plus error)
 - [x] **CHAT-05**: The user message, the assistant message and every action result are stored in `chat_messages`; `GET /api/chat` returns the history oldest first
-- [ ] **CHAT-06**: When the LLM call fails, times out or returns malformed output, nothing is executed or stored. The API returns 502 (failure or malformed output), 504 (timeout) or 503 (no `OPENAI_API_KEY` and not mock mode)
+- [x] **CHAT-06**: When the LLM call fails, times out or returns malformed output, nothing is executed or stored. The API returns 502 (failure or malformed output), 504 (timeout) or 503 (no `OPENAI_API_KEY` and not mock mode)
 - [x] **CHAT-07**: With `LLM_MOCK=true`, responses come deterministically from PLAN.md's keyword table (buy/sell/add/remove/other, first match, case-insensitive) and go through the same execution path
 - [x] **CHAT-08**: A single chat reply executes at most 10 trades and 10 watchlist changes; extra actions are reported as failed with a clear error **[DEVIATION: guard rail not in PLAN.md; approved]**
 - [x] **CHAT-09**: Only one chat request is processed at a time; a concurrent request waits or is rejected cleanly **[DEVIATION: not in PLAN.md; approved]**
@@ -203,7 +203,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | CHAT-03 | Phase 3 | Complete |
 | CHAT-04 | Phase 3 | Complete |
 | CHAT-05 | Phase 3 | Complete |
-| CHAT-06 | Phase 3 | Pending |
+| CHAT-06 | Phase 3 | Complete |
 | CHAT-07 | Phase 3 | Complete |
 | CHAT-08 | Phase 3 | Complete |
 | CHAT-09 | Phase 3 | Complete |
