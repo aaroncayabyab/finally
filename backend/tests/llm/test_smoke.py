@@ -6,23 +6,19 @@ and a key. Here it never reaches the network: either it refuses to start, or
 litellm.acompletion is replaced for the test.
 """
 
-import importlib
 from types import SimpleNamespace
 
 import litellm
 import pytest
 
+from app.llm import smoke
+
 SECRET = "sk-test-SECRET-0123456789"
 VALID = '{"message":"You hold $10,000 in cash.","trades":[],"watchlist_changes":[]}'
 
 
-def smoke():
-    """The module under test, imported on use so a missing module fails a test, not collection."""
-    return importlib.import_module("app.llm.smoke")
-
-
 def forbid_calls(monkeypatch) -> None:
-    """Make any model call or client construction fail the test loudly."""
+    """Make any model call fail the test loudly."""
 
     async def no_call(**_kwargs):
         raise AssertionError("the smoke run must not call the model here")
@@ -45,7 +41,7 @@ def test_main_refuses_to_run_unless_enabled_with_a_key(monkeypatch, capsys, live
     else:
         monkeypatch.setenv("OPENAI_API_KEY", key)
     forbid_calls(monkeypatch)
-    assert smoke().main() == 2
+    assert smoke.main() == 2
     out = capsys.readouterr().out
     assert "FINALLY_LIVE_LLM" in out
     assert SECRET not in out
@@ -76,7 +72,7 @@ def enable(monkeypatch, acompletion) -> None:
 def test_main_reports_one_parsed_turn_and_one_timeout(monkeypatch, capsys):
     acompletion, calls = fake_acompletion()
     enable(monkeypatch, acompletion)
-    assert smoke().main() == 0
+    assert smoke.main() == 0
     out = capsys.readouterr().out
     assert [c["timeout"] for c in calls] == [30.0, 0.5]
     assert calls[0]["messages"][-1] == {"role": "user", "content": "What's in my portfolio?"}
@@ -92,7 +88,7 @@ def test_main_reports_one_parsed_turn_and_one_timeout(monkeypatch, capsys):
 def test_main_fails_when_the_reply_does_not_parse(monkeypatch, capsys):
     acompletion, _ = fake_acompletion(content="not json")
     enable(monkeypatch, acompletion)
-    assert smoke().main() == 1
+    assert smoke.main() == 1
     out = capsys.readouterr().out
     assert "LLMFailed" in out
     assert SECRET not in out

@@ -7,7 +7,6 @@ set before litellm is imported (RESEARCH Pattern 2, Pitfalls 1, 2, 4, 5, 7; CHAT
 """
 
 import asyncio
-import importlib
 import logging
 import os
 import subprocess
@@ -24,6 +23,8 @@ from app import llm
 from app.database import connect
 from app.errors import TIMEOUT_DETAIL, LLMFailed, LLMTimeout
 from app.llm import MockLLMClient, UnavailableLLMClient, create_llm_client, response_format
+from app.llm import litellm_client as target
+from app.llm.litellm_client import LiteLLMClient, parse_reply
 from app.main import app, lifespan
 from app.services.chat import ChatService
 
@@ -38,11 +39,6 @@ BUY_AAPL = (
     '{"message":"Submitting a buy of 1 AAPL.",'
     '"trades":[{"ticker":"AAPL","side":"buy","quantity":1}],"watchlist_changes":[]}'
 )
-
-
-def target():
-    """The module under test, imported on use so a missing module fails a test, not collection."""
-    return importlib.import_module("app.llm.litellm_client")
 
 
 def response(content=EMPTY, finish_reason="stop", refusal=None):
@@ -66,7 +62,7 @@ def fake_completion(content=EMPTY, finish_reason="stop", refusal=None, raises=No
 
 def make_client(**fake_kwargs):
     completion, calls = fake_completion(**fake_kwargs)
-    return target().LiteLLMClient(SECRET, completion=completion), calls
+    return LiteLLMClient(SECRET, completion=completion), calls
 
 
 # --- the package surface ---
@@ -109,7 +105,7 @@ async def test_the_call_never_carries_params_that_break_or_bloat_it():
 
 
 def test_the_module_constants_match_the_plan():
-    module = target()
+    module = target
     assert module.MODEL == "openai/gpt-6-luna"
     assert module.TIMEOUT_SECONDS == 30.0
     assert module.CEILING_MARGIN_SECONDS == 5.0
@@ -134,7 +130,7 @@ async def test_the_outer_ceiling_stops_a_call_that_never_returns():
     async def never(**_kwargs):
         await asyncio.Event().wait()
 
-    client = target().LiteLLMClient(SECRET, completion=never, timeout=0.01, ceiling_margin=0.05)
+    client = LiteLLMClient(SECRET, completion=never, timeout=0.01, ceiling_margin=0.05)
     start = time.monotonic()
     with pytest.raises(LLMTimeout):
         await client.complete(MESSAGES)
@@ -211,7 +207,7 @@ async def test_a_malformed_reply_raises_llm_failed(fake_kwargs):
 )
 def test_parse_reply_turns_a_broken_response_into_llm_failed(resp):
     with pytest.raises(LLMFailed):
-        target().parse_reply(resp)
+        parse_reply(resp)
 
 
 async def test_a_valid_reply_parses_to_llm_reply():
@@ -287,7 +283,7 @@ def test_a_key_without_mock_gives_the_litellm_client(monkeypatch, caplog, mock):
     monkeypatch.setenv("OPENAI_API_KEY", f"  {SECRET}  ")
     with caplog.at_level(logging.DEBUG):
         client = create_llm_client()
-    assert isinstance(client, target().LiteLLMClient)
+    assert isinstance(client, LiteLLMClient)
     assert "gpt-6-luna" in caplog.text
     assert SECRET not in caplog.text
 
@@ -315,7 +311,7 @@ async def http(db_path, monkeypatch):
 
 def use_real_client(**fake_kwargs) -> None:
     completion, _ = fake_completion(**fake_kwargs)
-    client = target().LiteLLMClient("sk-test", completion=completion)
+    client = LiteLLMClient("sk-test", completion=completion)
     app.state.chat_service = ChatService(app.state.portfolio, client)
 
 
