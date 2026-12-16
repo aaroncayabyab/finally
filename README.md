@@ -4,7 +4,7 @@ An AI-powered trading workstation that streams live market data, lets you trade 
 
 FinAlly is the capstone project for an agentic AI coding course. It is built entirely by coding agents that coordinate through the shared specification in [`planning/PLAN.md`](planning/PLAN.md).
 
-> **Status:** in planning. The specification is complete; the application code is being built in milestones (see [Build order](#build-order)).
+> **Status:** complete. The full specification is built and covered by backend, frontend and end-to-end tests.
 
 ## Features
 
@@ -20,32 +20,47 @@ Requires [Docker](https://www.docker.com/).
 
 ```bash
 # macOS / Linux
-./scripts/start_mac.sh
-
-# Windows (PowerShell)
-./scripts/start_windows.ps1
+./scripts/start_mac.sh             # add --build to rebuild after pulling changes, --no-open to skip the browser
 ```
 
-On first run the script copies `.env.example` to `.env`. Add your OpenAI API key there to enable chat, then open <http://localhost:8000>.
+```powershell
+# Windows (PowerShell): the default execution policy blocks unsigned scripts, so bypass it for this run
+powershell -ExecutionPolicy Bypass -File .\scripts\start_windows.ps1   # add -Build to rebuild, -NoOpen to skip the browser
+```
 
-To stop the app (your data is kept):
+On first run the script copies `.env.example` to `.env`. Add your OpenAI API key there to enable chat, then open <http://localhost:8000>. Running the script again is safe: it says so if the app is already running. If the image was built from an older commit, it warns you to rebuild with `--build` (`-Build` on Windows).
+
+To stop the app (your data is kept in the `finally-data` volume):
 
 ```bash
-./scripts/stop_mac.sh        # or ./scripts/stop_windows.ps1
+./scripts/stop_mac.sh
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\stop_windows.ps1
 ```
 
 Or run the container directly:
 
 ```bash
 docker build -t finally .
-docker run -v finally-data:/app/db -p 127.0.0.1:8000:8000 --env-file .env finally
+docker run -d --name finally -v finally-data:/app/db -p 127.0.0.1:8000:8000 --env-file .env --stop-timeout 10 finally
 ```
+
+Or use Docker Compose, which uses the same image, volume and port:
+
+```bash
+docker compose up -d               # add --build to rebuild the image
+docker compose down                # stops and removes the container; the finally-data volume is kept
+```
+
+Compose and the start scripts use the same container name, `finally`, so run one or the other, not both.
 
 > The app has no login. Keep the port bound to `127.0.0.1` so only your machine can reach it.
 
 ## Configuration
 
-Set these in `.env` in the project root:
+Set these in `.env` in the project root. Write values with no quotes and no inline comments: `docker --env-file` passes everything after `=` literally.
 
 | Variable | Required | Description |
 |---|---|---|
@@ -89,9 +104,32 @@ finally/
 
 ## Testing
 
-- **Backend:** pytest, inside `backend/`
-- **Frontend:** component tests, inside `frontend/`
-- **End to end:** Playwright tests in `test/`, run from the host against the app container with `LLM_MOCK=true` and the simulator
+**Backend** (pytest and ruff, run from `backend/`):
+
+```bash
+cd backend
+uv run pytest
+uv run ruff check app tests
+```
+
+**Frontend** (Vitest, ESLint and TypeScript, run from the repository root):
+
+```bash
+npm --prefix frontend test
+npm --prefix frontend run lint
+npm --prefix frontend run typecheck
+```
+
+**End to end** (Playwright, run from the repository root; needs Docker):
+
+```bash
+npm --prefix test ci
+npm --prefix test run install-browsers
+npm --prefix test test                    # the main suite
+npm --prefix test run test:packaging      # the start/stop scripts and data persistence
+```
+
+The E2E suite builds the image itself and runs throwaway containers named `finally-e2e*` on 127.0.0.1:8001 and 8002, with `LLM_MOCK=true` and the simulator. It never reads your `.env` and never touches the `finally-data` volume, so your own account is safe.
 
 ## Build order
 
