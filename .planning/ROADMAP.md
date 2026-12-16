@@ -113,7 +113,7 @@ Plans:
   3. With `LLM_MOCK=true` and no API key, PLAN.md's keyword table drives deterministic replies through the same execution path (e.g. "sell" with nothing held shows an inline failure). With a real key, `gpt-6-luna` replies through strict structured output that draws on the live portfolio context and the last 20 messages
   4. When the LLM call fails, times out or returns malformed output, nothing is executed or stored. The API returns 502 or 504, and the user's message is marked failed with a Retry option. Without `OPENAI_API_KEY` (and not in mock mode), chat returns 503, the panel shows a persistent notice, and the rest of the app keeps working
   5. One reply never executes more than 10 trades or 10 watchlist changes; the extras are reported as failed. A second chat request sent while one is in progress waits or is rejected cleanly and never double-executes
-**Plans:** 9/10 plans executed (1 gap-closure plan pending)
+**Plans:** 10/10 plans executed (1 gap-closure plan pending)
 
 Plans:
 **Wave 1**
@@ -136,7 +136,7 @@ Plans:
 
 **Wave 6** *(blocked on Wave 5 completion)*
 - [x] 03-09-PLAN.md — Real model last: litellm==1.113.4 locked without install, blocking human supply-chain review, LiteLLMClient with verified call shape and 502/504 mapping, opt-in smoke run, phase gate
-- [ ] 03-10-PLAN.md — Gap CR-01 (gap closure): reconcile finds a stored turn in the fresh GET /api/chat rows (send-time snapshot, normalized text, window only without a loaded history) instead of a browser-side index, so after a failed history load a stored turn is never offered for Retry; history-error tests and CHATUI-04 edges
+- [x] 03-10-PLAN.md — Gap CR-01 (gap closure): reconcile finds a stored turn in the fresh GET /api/chat rows (send-time snapshot, normalized text, window only without a loaded history) instead of a browser-side index, so after a failed history load a stored turn is never offered for Retry; history-error tests and CHATUI-04 edges
 **UI hint**: yes
 **Notes**:
   - Build the mock LLM client and the execution path first and the real model last, with a real-model smoke call.
@@ -171,5 +171,5 @@ Phases execute in numeric order: 1 → 2 → 3 → 4
 |-------|----------------|--------|-----------|
 | 1. Backend Trading API | 8/8 | Complete    | 2026-12-15 |
 | 2. Trading Workstation UI | 14/14 | Complete    | 2026-12-15 |
-| 3. AI Trading Copilot | 9/9 | In Progress | - |
+| 3. AI Trading Copilot | 10/10 | In Progress | - |
 | 4. Packaging & E2E Verification | 0/TBD | Not started | - |
