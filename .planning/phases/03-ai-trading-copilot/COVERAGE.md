@@ -1,7 +1,7 @@
 # API Coverage — LiteLLM → OpenAI (gpt-6-luna)
 
 > Full coverage by default. Opt-outs are explicit, reasoned decisions.
-> Integration: plan 03-06 (`backend/app/llm/litellm_client.py`), behind the LLM client seam from plan 03-01. Contract: PLAN.md §9, CHAT-02.
+> Integration: plan 03-09 (`backend/app/llm/litellm_client.py`), behind the LLM client seam from plan 03-01. Contract: PLAN.md §9, CHAT-02.
 
 | capability | decision | reason |
 |---|---|---|

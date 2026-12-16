@@ -611,19 +611,20 @@ A pytest marked `@pytest.mark.live_llm`, skipped unless `FINALLY_LIVE_LLM=1` and
 | A8 | `GET /api/chat` returns all history uncapped | Open Questions | Unbounded growth until reset; fine for single-user v1 |
 | A9 | `AbortSignal.timeout(45_000)` on `postChat` | Frontend chat store | A hung request would otherwise leave Send disabled forever |
 
-## Open Questions
+## Open Questions (RESOLVED)
 
-1. **Cap `GET /api/chat`?**
+1. **Cap `GET /api/chat`?** — RESOLVED: no cap (contract-exact, Assumption A8 accepted). Plan 03-01's `Portfolio.chat_history()` returns every row oldest first by id; reset empties it.
    - What we know: PLAN.md says "Conversation history, oldest first"; reset clears it.
    - What's unclear: whether unbounded history is acceptable.
    - Recommendation: no cap in v1 (contract-exact); revisit only if it proves slow.
-2. **Should a 503 be detectable before the first send?**
+2. **Should a 503 be detectable before the first send?** — RESOLVED: no. No endpoint field is added (PLAN.md shapes stay exact). The persistent notice appears after the first 503 and latches until reload (03-UI-SPEC "Unavailable notice"; plan 03-05 store latch, plan 03-06 notice). Before the first 503 the panel looks normal.
    - What we know: there is no endpoint field for it, and adding one changes a PLAN shape.
    - Recommendation: show the persistent notice after the first 503 (CHATUI-04 allows this). The UI-SPEC may add an empty-state hint.
-3. **`max_completion_tokens`?**
+3. **`max_completion_tokens`?** — RESOLVED: not set. Plan 03-09 asserts the LiteLLM kwargs carry neither `max_tokens` nor `max_completion_tokens`; the 30 s timeout bounds runaway output, and the real-model smoke run records `usage`.
    - What we know: reasoning tokens count against it; too low gives `finish_reason="length"` → 502.
    - Recommendation: don't set it. The 30 s timeout bounds runaway output; record `usage` in the smoke test.
-4. **Run `/gsd-ai-integration-phase` (AI-SPEC) before planning?** `workflow.ai_integration_phase` is `true` in `.planning/config.json`. This research covers the integration contract. An AI-SPEC would add prompt-quality and eval criteria (does the model add an unwatched ticker before trading it, does it describe trades as "submitted"), which this research does not define.
+4. **Run `/gsd-ai-integration-phase` (AI-SPEC) before planning?** — RESOLVED (user decision, 2026-12-15): before planning, the user was offered `/gsd-ai-integration-phase` and chose to plan now without an AI-SPEC. No AI-SPEC or eval suite is part of this phase. Prompt behavior (add an unwatched ticker before trading it, describe trades as "submitted", trade only on request or agreement) is written into `SYSTEM_PROMPT` and tracked as judgment-verified prohibitions in plan 03-04; the real model is checked by the human smoke run and browser walkthrough in plan 03-09.
+   - Original question: `workflow.ai_integration_phase` is `true` in `.planning/config.json`. This research covers the integration contract. An AI-SPEC would add prompt-quality and eval criteria (does the model add an unwatched ticker before trading it, does it describe trades as "submitted"), which this research does not define.
 
 ## Environment Availability
 
