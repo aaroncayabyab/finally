@@ -1,9 +1,10 @@
 // frontend/features/header/Header.tsx
 // The 64 px header (02-UI-SPEC "Header"): wordmark with the accent brand dot, the three account
 // stats and the live connection pill. The stats are the portfolio valued at live SSE prices in
-// the browser (UI-08, UI-04) and update in place with no animation. The right-hand group ends
-// with the Reset account button, which opens the confirmation dialog (UI-06). Below md it wraps
-// to two rows: brand, status and Reset on the first, the stats on the second.
+// the browser (UI-08, UI-04) and update in place with no animation. The right-hand group holds
+// the status pill, the chat toggle (below 1280 px only; 03-UI-SPEC "Header chat toggle") and the
+// Reset account button, which opens the confirmation dialog (UI-06). Below lg it wraps to two
+// rows: brand, status, chat toggle and Reset on the first, the stats on the second.
 "use client";
 
 import { RotateCcw } from "lucide-react";
@@ -12,6 +13,7 @@ import { type ReactNode, useState } from "react";
 import { Button } from "@/components/Button";
 import { Skeleton } from "@/components/Skeleton";
 import { StatusDot } from "@/components/StatusDot";
+import { ChatToggle } from "@/features/chat/ChatToggle";
 import { ResetDialog } from "@/features/reset/ResetDialog";
 import { useLivePortfolio } from "@/hooks/useLivePortfolio";
 import { usePortfolioResource } from "@/lib/account/accountStore";
@@ -84,13 +86,13 @@ export function Header() {
 
   return (
     <>
-      <header className="flex min-h-16 shrink-0 flex-wrap items-center gap-x-8 gap-y-3 border-b border-border bg-panel px-4 py-3 md:h-16 md:flex-nowrap md:py-0">
+      <header className="flex min-h-16 shrink-0 flex-wrap items-center gap-x-8 gap-y-3 border-b border-border bg-panel px-4 py-3 lg:h-16 lg:flex-nowrap lg:py-0">
         <h1 className="flex shrink-0 items-baseline gap-0.5 text-xl leading-7 font-semibold text-ink">
           FinAlly
           {/* Accent use 1 of the UI-SPEC reserved list: the brand mark. */}
           <span aria-hidden="true" className="size-2 rounded-full bg-accent" />
         </h1>
-        <div className="order-last flex w-full items-center gap-8 md:order-none md:w-auto">
+        <div className="order-last flex w-full items-center gap-8 lg:order-none lg:w-auto">
           <Stat label="Portfolio value" mode={mode} skeletonClassName="h-7 w-[120px]">
             <span
               data-testid="header-total"
@@ -131,9 +133,10 @@ export function Header() {
             </span>
           </Stat>
         </div>
-        {/* Right-aligned group: the status pill, then the Reset button. */}
+        {/* Right-aligned group: the status pill, the chat toggle, then the Reset button. */}
         <div className="ml-auto flex shrink-0 items-center gap-4">
           <StatusDot status={status} />
+          <ChatToggle />
           <Button
             variant="ghost"
             icon={<RotateCcw aria-hidden="true" />}

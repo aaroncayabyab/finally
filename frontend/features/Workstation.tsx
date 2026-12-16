@@ -2,8 +2,10 @@
 // The page shell (02-UI-SPEC "Layout"): opens the live price stream, loads server state, keeps a
 // ticker selected and lays out every panel. From lg up it is a fixed-height app shell: a 64 px
 // header over a grid of watchlist | center column | chat slot, where the center column scrolls
-// internally. Below lg it is one scrolling column. The chat aside holds the FinAlly AI panel
-// (PLAN.md §10; 03-UI-SPEC), whose conversation loads on mount, apart from the account.
+// internally. Below lg it is one scrolling column. The chat (PLAN.md §10; 03-UI-SPEC "Layout")
+// docks in the third grid track from 1280 px up, as the 360 px panel or the 48 px rail; below
+// 1280 px the aside stays empty (and hidden) and the chat opens as a drawer from the header.
+// Only one ChatPanel is mounted at a time. Its conversation loads on mount, apart from the account.
 "use client";
 
 import { useEffect, useMemo } from "react";
@@ -11,7 +13,7 @@ import { useEffect, useMemo } from "react";
 import { Toaster } from "@/components/Toaster";
 import { MainChart } from "@/features/chart/MainChart";
 import { ChatDock } from "@/features/chat/ChatDock";
-import { ChatPanel } from "@/features/chat/ChatPanel";
+import { ChatDrawer } from "@/features/chat/ChatDrawer";
 import { Header } from "@/features/header/Header";
 import { Heatmap } from "@/features/heatmap/Heatmap";
 import { PnlChart } from "@/features/pnl/PnlChart";
@@ -98,17 +100,19 @@ export function Workstation() {
             </div>
           </div>
         </div>
-        {/* Below lg the panel is a fixed-height block at the end of the column; from lg up it
-            fills the grid row. */}
+        {/* From 1280 px up the docked panel or rail fills the grid row behind a 16 px gutter.
+            Below that the aside is empty, and empty:hidden keeps it from adding a gap. */}
         <aside
           data-slot="chat"
           data-testid="chat-slot"
           aria-label="AI assistant"
-          className="h-[480px] lg:h-auto lg:min-h-0 lg:pl-4"
+          className="empty:hidden lg:min-h-0 xl:pl-4"
         >
-          {isDesktop ? <ChatDock /> : <ChatPanel />}
+          {isDesktop && <ChatDock />}
         </aside>
       </main>
+      {/* The drawer sits outside the aside, so the aside stays empty below 1280 px. */}
+      {!isDesktop && <ChatDrawer />}
     </div>
   );
 }
