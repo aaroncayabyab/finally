@@ -25,6 +25,7 @@ import {
   loadChatHistory,
   retryChat,
   sendChat,
+  STORED_TURN_WINDOW_MS,
   TIMEOUT_COPY,
 } from "./chatStore";
 
@@ -511,6 +512,217 @@ describe("chat store", () => {
       expect(echo?.status).toBe("failed");
       expect(echo?.error).toBe(NETWORK_ERROR);
       expect(echo?.retryable).toBe(true);
+    });
+
+    describe("stored-turn match rules (CHATUI-04 edges)", () => {
+      const sentAt = Date.parse(T);
+      const LATER = "2026-12-15T14:32:05Z";
+      const MSFT_EXECUTED: ChatActions = {
+        watchlist_changes: [],
+        trades: [
+          { ticker: "MSFT", side: "buy", quantity: 1, price: 410, status: "executed", error: null },
+        ],
+      };
+
+      /** The store with its history never loaded, loaded with OLD, or failed to load. */
+      async function atHistory(kind: "idle" | "ready" | "error") {
+        if (kind === "error") return withFailedHistory();
+        const routesTable: Record<string, MockRoute> = {
+          ...ACCOUNT_ROUTES,
+          "GET /api/chat": { status: 200, body: { messages: OLD } },
+        };
+        const held = heldChat(routesTable);
+        if (kind === "ready") await loadChatHistory();
+        expect(state().history).toBe(kind);
+        held.api.calls.length = 0;
+        return { ...held, routesTable };
+      }
+
+      const failedItems = () =>
+        state().items.filter((it) => it.status === "failed" || it.retryable);
+
+      function expectFailedWithRetry(content: string) {
+        const echo = state().items.at(-1);
+        expect(echo?.message.content).toBe(content);
+        expect(echo?.status).toBe("failed");
+        expect(echo?.error).toBe(NETWORK_ERROR);
+        expect(echo?.retryable).toBe(true);
+      }
+
+      /** First "buy 1 AAPL" answered 200 at T, then a second identical send at LATER, still held. */
+      async function sendTwice() {
+        const held = await withFailedHistory();
+        const first = sendChat("buy 1 AAPL");
+        held.posts[0].reply(200, assistant("Buying.", EXECUTED, T));
+        await first;
+        vi.setSystemTime(Date.parse(LATER));
+        const second = sendChat("buy 1 AAPL");
+        return { ...held, second };
+      }
+
+      it.each(["idle", "ready", "error"] as const)(
+        "with the history %s at send time, a stored turn is never offered for a second send",
+        async (kind) => {
+          const { posts, routesTable } = await atHistory(kind);
+          const done = sendChat("buy 1 AAPL");
+          const echoId = state().items.at(-1)?.id ?? -1;
+          routesTable["GET /api/chat"] = {
+            status: 200,
+            body: { messages: [...OLD, user("buy 1 AAPL"), assistant("Buying.", EXECUTED)] },
+          };
+          posts[0].drop();
+          await done;
+          expect(failedItems()).toEqual([]);
+          expect(state().items.some((it) => it.id === echoId)).toBe(false);
+          await retryChat(echoId);
+          expect(posts).toHaveLength(1);
+        },
+      );
+
+      it("counts a turn the server stripped of a trailing NEL as stored", async () => {
+        const { posts, routesTable } = await withFailedHistory();
+        const done = sendChat("buy 1 AAPL\u0085");
+        expect(posts[0].body).toEqual({ message: "buy 1 AAPL\u0085" });
+        routesTable["GET /api/chat"] = {
+          status: 200,
+          body: { messages: [...OLD, user("buy 1 AAPL"), assistant("Buying.", EXECUTED)] },
+        };
+        posts[0].drop();
+        await done;
+        expect(failedItems()).toEqual([]);
+        expect(summary().at(-2)).toEqual({ role: "user", content: "buy 1 AAPL", status: "sent" });
+      });
+
+      it("does not count an earlier identical turn the page held as the new one", async () => {
+        const { posts, routesTable, second } = await sendTwice();
+        routesTable["GET /api/chat"] = {
+          status: 200,
+          body: { messages: [...OLD, user("buy 1 AAPL"), assistant("Buying.", EXECUTED)] },
+        };
+        posts[1].drop();
+        await second;
+        expectFailedWithRetry("buy 1 AAPL");
+        expect(state().items.filter((it) => it.status === "failed")).toHaveLength(1);
+      });
+
+      it("counts the second identical turn when the server stored both", async () => {
+        const { posts, routesTable, second } = await sendTwice();
+        routesTable["GET /api/chat"] = {
+          status: 200,
+          body: {
+            messages: [
+              ...OLD,
+              user("buy 1 AAPL"),
+              assistant("Buying.", EXECUTED),
+              user("buy 1 AAPL", LATER),
+              assistant("Buying again.", EXECUTED, LATER),
+            ],
+          },
+        };
+        posts[1].drop();
+        await second;
+        expect(failedItems()).toEqual([]);
+        expect(summary().at(-1)).toEqual({
+          role: "assistant",
+          content: "Buying again.",
+          status: "sent",
+        });
+        expect(posts).toHaveLength(2);
+      });
+
+      it.each([
+        ["exactly the window before the send counts as stored", 0, false],
+        ["one second earlier does not count", 1_000, true],
+      ])("a same-text turn stored %s", async (_label, extra, fails) => {
+        const at = new Date(sentAt - STORED_TURN_WINDOW_MS - extra)
+          .toISOString()
+          .replace(".000Z", "Z");
+        const { posts, routesTable } = await withFailedHistory();
+        const done = sendChat("buy 1 AAPL");
+        routesTable["GET /api/chat"] = {
+          status: 200,
+          body: { messages: [...OLD, user("buy 1 AAPL", at), assistant("Buying.", EXECUTED, at)] },
+        };
+        posts[0].drop();
+        await done;
+        if (fails) expectFailedWithRetry("buy 1 AAPL");
+        else expect(failedItems()).toEqual([]);
+      });
+
+      it("fails with Retry when the re-read returns no rows at all", async () => {
+        const { posts, routesTable } = await withFailedHistory();
+        const done = sendChat("buy 1 AAPL");
+        routesTable["GET /api/chat"] = { status: 200, body: { messages: [] } };
+        posts[0].drop();
+        await done;
+        expectFailedWithRetry("buy 1 AAPL");
+      });
+
+      it("glows our own stored turn, not another tab's later one", async () => {
+        const { posts, routesTable } = await withFailedHistory();
+        const done = sendChat("buy 1 AAPL");
+        routesTable["GET /api/chat"] = {
+          status: 200,
+          body: {
+            messages: [
+              ...OLD,
+              user("buy 1 AAPL"),
+              assistant("Buying.", EXECUTED),
+              user("buy 1 MSFT"),
+              assistant("Buying MSFT.", MSFT_EXECUTED),
+            ],
+          },
+        };
+        posts[0].drop();
+        await done;
+        expect(failedItems()).toEqual([]);
+        expect(highlightStore.getState().entries.AAPL?.source).toBe("ai");
+        expect(highlightStore.getState().entries.MSFT).toBeUndefined();
+      });
+
+      it("takes the last unaccounted same-text turn when there are several", async () => {
+        const { posts, routesTable } = await withFailedHistory();
+        const done = sendChat("buy 1 AAPL");
+        routesTable["GET /api/chat"] = {
+          status: 200,
+          body: {
+            messages: [
+              ...OLD,
+              user("buy 1 AAPL"),
+              assistant("Another tab.", MSFT_EXECUTED),
+              user("buy 1 AAPL"),
+              assistant("Buying.", EXECUTED),
+            ],
+          },
+        };
+        posts[0].drop();
+        await done;
+        expect(failedItems()).toEqual([]);
+        expect(highlightStore.getState().entries.AAPL?.source).toBe("ai");
+        expect(highlightStore.getState().entries.MSFT).toBeUndefined();
+      });
+
+      it("uses the rows held at send time, not a history reload that lands mid-flight", async () => {
+        const { posts, routesTable } = await withFailedHistory();
+        const done = sendChat("buy 1 AAPL");
+        routesTable["GET /api/chat"] = {
+          status: 200,
+          body: { messages: [...OLD, user("buy 1 AAPL"), assistant("Buying.", EXECUTED)] },
+        };
+        await loadChatHistory();
+        expect(state().history).toBe("ready");
+        expect(summary()).toContainEqual({ role: "user", content: "buy 1 AAPL", status: "sent" });
+        posts[0].drop();
+        await done;
+        expect(failedItems()).toEqual([]);
+        expect(summary()).toEqual([
+          { role: "user", content: "hi", status: "sent" },
+          { role: "assistant", content: "Hello.", status: "sent" },
+          { role: "user", content: "buy 1 AAPL", status: "sent" },
+          { role: "assistant", content: "Buying.", status: "sent" },
+        ]);
+        expect(posts).toHaveLength(1);
+      });
     });
   });
 
