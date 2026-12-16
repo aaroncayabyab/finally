@@ -12,6 +12,7 @@ import { Panel } from "@/components/Panel";
 import { Workstation } from "@/features/Workstation";
 import { _resetAccountForTests } from "@/lib/account/accountStore";
 import type { ChatMessage } from "@/lib/api/types";
+import { _resetChatLayoutForTests } from "@/lib/chat/chatLayoutStore";
 import {
   _resetChatForTests,
   type ChatItem,
@@ -23,6 +24,7 @@ import { marketStore } from "@/lib/market/marketStore";
 import { _resetPriceStreamForTests } from "@/lib/market/priceStream";
 import { _resetSelectionForTests } from "@/lib/ui/selectionStore";
 import { _resetToastsForTests } from "@/lib/ui/toastStore";
+import { desktop, stubMatchMedia } from "@/testing/media";
 import { type MockRoute, mockApi } from "@/testing/mockApi";
 
 import { ChatPanel } from "./ChatPanel";
@@ -100,6 +102,10 @@ describe("chat panel", () => {
     _resetChatForTests();
     _resetSelectionForTests();
     _resetToastsForTests();
+    // The tracer runs against the docked panel (1280 px and up), expanded.
+    localStorage.clear();
+    _resetChatLayoutForTests();
+    stubMatchMedia(desktop);
   });
 
   it("sends a typed message, renders the reply with its receipt and refetches the portfolio", async () => {

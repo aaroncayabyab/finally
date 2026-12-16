@@ -12,6 +12,7 @@ import { marketStore } from "@/lib/market/marketStore";
 import { _resetPriceStreamForTests } from "@/lib/market/priceStream";
 import { _resetSelectionForTests, selectionStore } from "@/lib/ui/selectionStore";
 import { FakeEventSource } from "@/testing/fakeEventSource";
+import { desktop, stubMatchMedia } from "@/testing/media";
 import { mockApi } from "@/testing/mockApi";
 
 function sseRow(ticker: string, price: number, timestamp: string) {
@@ -52,6 +53,7 @@ describe("Workstation", () => {
     _resetAccountForTests();
     _resetChatForTests();
     _resetSelectionForTests();
+    localStorage.clear();
   });
 
   it("renders watchlist rows in server order with live SSE prices", async () => {
@@ -211,12 +213,14 @@ describe("Workstation", () => {
     );
   });
 
-  it("mounts the chat panel in the chat slot", async () => {
+  it("docks the chat panel in the chat slot from 1280 px up, with a collapse control", async () => {
+    stubMatchMedia(desktop);
     mockDefaultApi();
     render(<Workstation />);
     await screen.findByTestId("watchlist-row-NVDA");
 
     const slot = screen.getByTestId("chat-slot");
+    expect(within(slot).queryByTestId("chat-collapse") !== null).toBe(true);
     expect(slot).toHaveAttribute("data-slot", "chat");
     expect(within(slot).getByTestId("chat-panel")).toBeInTheDocument();
   });
