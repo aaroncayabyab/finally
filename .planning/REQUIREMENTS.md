@@ -50,15 +50,15 @@
 
 ### AI Chat (Backend)
 
-- [ ] **CHAT-01**: User can send a message via `POST /api/chat` and get a complete JSON response (message plus executed actions) in PLAN.md's shape
-- [ ] **CHAT-02**: The LLM call uses LiteLLM (pinned to an exact version ≥ 1.101.0, async) → OpenAI `gpt-6-luna`, with strict structured outputs (`message`, `trades`, `watchlist_changes`, all required), `reasoning_effort="low"`, a 30 s timeout and no retries
-- [ ] **CHAT-03**: The prompt includes the system prompt from PLAN.md §9, the current portfolio context (cash, positions with P&L, watchlist with live prices, total value) and the last 20 messages, including past action results
-- [ ] **CHAT-04**: Watchlist changes execute before trades. Trades execute in order and independently, through the same validation and service layer as manual trades. Each action gets its own result (executed/failed plus error)
-- [ ] **CHAT-05**: The user message, the assistant message and every action result are stored in `chat_messages`; `GET /api/chat` returns the history oldest first
-- [ ] **CHAT-06**: When the LLM call fails, times out or returns malformed output, nothing is executed or stored. The API returns 502 (failure or malformed output), 504 (timeout) or 503 (no `OPENAI_API_KEY` and not mock mode)
-- [ ] **CHAT-07**: With `LLM_MOCK=true`, responses come deterministically from PLAN.md's keyword table (buy/sell/add/remove/other, first match, case-insensitive) and go through the same execution path
-- [ ] **CHAT-08**: A single chat reply executes at most 10 trades and 10 watchlist changes; extra actions are reported as failed with a clear error **[DEVIATION: guard rail not in PLAN.md; approved]**
-- [ ] **CHAT-09**: Only one chat request is processed at a time; a concurrent request waits or is rejected cleanly **[DEVIATION: not in PLAN.md; approved]**
+- [x] **CHAT-01**: User can send a message via `POST /api/chat` and get a complete JSON response (message plus executed actions) in PLAN.md's shape
+- [x] **CHAT-02**: The LLM call uses LiteLLM (pinned to an exact version ≥ 1.101.0, async) → OpenAI `gpt-6-luna`, with strict structured outputs (`message`, `trades`, `watchlist_changes`, all required), `reasoning_effort="low"`, a 30 s timeout and no retries
+- [x] **CHAT-03**: The prompt includes the system prompt from PLAN.md §9, the current portfolio context (cash, positions with P&L, watchlist with live prices, total value) and the last 20 messages, including past action results
+- [x] **CHAT-04**: Watchlist changes execute before trades. Trades execute in order and independently, through the same validation and service layer as manual trades. Each action gets its own result (executed/failed plus error)
+- [x] **CHAT-05**: The user message, the assistant message and every action result are stored in `chat_messages`; `GET /api/chat` returns the history oldest first
+- [x] **CHAT-06**: When the LLM call fails, times out or returns malformed output, nothing is executed or stored. The API returns 502 (failure or malformed output), 504 (timeout) or 503 (no `OPENAI_API_KEY` and not mock mode)
+- [x] **CHAT-07**: With `LLM_MOCK=true`, responses come deterministically from PLAN.md's keyword table (buy/sell/add/remove/other, first match, case-insensitive) and go through the same execution path
+- [x] **CHAT-08**: A single chat reply executes at most 10 trades and 10 watchlist changes; extra actions are reported as failed with a clear error **[DEVIATION: guard rail not in PLAN.md; approved]**
+- [x] **CHAT-09**: Only one chat request is processed at a time; a concurrent request waits or is rejected cleanly **[DEVIATION: not in PLAN.md; approved]**
 
 ### Frontend Foundation & Header
 
@@ -88,11 +88,11 @@
 
 ### AI Chat Panel
 
-- [ ] **CHATUI-01**: The chat is a docked, collapsible sidebar with a message input and a scrolling conversation; history loads from `GET /api/chat` on page load and survives a refresh
-- [ ] **CHATUI-02**: A loading indicator shows while waiting for the response, and Send is disabled while a request is pending
-- [ ] **CHATUI-03**: Executed trades and watchlist changes appear inline as receipts (ticker, side, quantity, fill price, status), and failures appear inline with their reason
-- [ ] **CHATUI-04**: When the chat call fails, the user's message is marked as failed with a Retry option; a 503 (no API key) shows a persistent, clear notice explaining that chat needs `OPENAI_API_KEY`
-- [ ] **CHATUI-05**: After a chat action executes, the affected position row, heatmap tile or watchlist row glows briefly (~1.5 s) in the accent color ("AI did this")
+- [x] **CHATUI-01**: The chat is a docked, collapsible sidebar with a message input and a scrolling conversation; history loads from `GET /api/chat` on page load and survives a refresh
+- [x] **CHATUI-02**: A loading indicator shows while waiting for the response, and Send is disabled while a request is pending
+- [x] **CHATUI-03**: Executed trades and watchlist changes appear inline as receipts (ticker, side, quantity, fill price, status), and failures appear inline with their reason
+- [x] **CHATUI-04**: When the chat call fails, the user's message is marked as failed with a Retry option; a 503 (no API key) shows a persistent, clear notice explaining that chat needs `OPENAI_API_KEY`
+- [x] **CHATUI-05**: After a chat action executes, the affected position row, heatmap tile or watchlist row glows briefly (~1.5 s) in the accent color ("AI did this")
 
 ### Packaging
 
@@ -198,20 +198,20 @@ Which phases cover which requirements. Updated during roadmap creation.
 | PFUI-02 | Phase 2 | Complete |
 | PFUI-03 | Phase 2 | Complete |
 | PFUI-04 | Phase 2 | Complete |
-| CHAT-01 | Phase 3 | Pending |
-| CHAT-02 | Phase 3 | Pending |
-| CHAT-03 | Phase 3 | Gaps Found |
-| CHAT-04 | Phase 3 | Gaps Found |
-| CHAT-05 | Phase 3 | Gaps Found |
-| CHAT-06 | Phase 3 | Gaps Found |
-| CHAT-07 | Phase 3 | Gaps Found |
-| CHAT-08 | Phase 3 | Gaps Found |
-| CHAT-09 | Phase 3 | Gaps Found |
-| CHATUI-01 | Phase 3 | Gaps Found |
-| CHATUI-02 | Phase 3 | Gaps Found |
-| CHATUI-03 | Phase 3 | Gaps Found |
-| CHATUI-04 | Phase 3 | Gaps Found |
-| CHATUI-05 | Phase 3 | Gaps Found |
+| CHAT-01 | Phase 3 | Complete |
+| CHAT-02 | Phase 3 | Complete |
+| CHAT-03 | Phase 3 | Complete |
+| CHAT-04 | Phase 3 | Complete |
+| CHAT-05 | Phase 3 | Complete |
+| CHAT-06 | Phase 3 | Complete |
+| CHAT-07 | Phase 3 | Complete |
+| CHAT-08 | Phase 3 | Complete |
+| CHAT-09 | Phase 3 | Complete |
+| CHATUI-01 | Phase 3 | Complete |
+| CHATUI-02 | Phase 3 | Complete |
+| CHATUI-03 | Phase 3 | Complete |
+| CHATUI-04 | Phase 3 | Complete |
+| CHATUI-05 | Phase 3 | Complete |
 | PKG-01 | Phase 4 | Pending |
 | PKG-02 | Phase 4 | Pending |
 | PKG-03 | Phase 4 | Pending |

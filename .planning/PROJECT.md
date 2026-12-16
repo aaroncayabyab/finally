@@ -34,19 +34,14 @@ Telling the AI "buy 10 NVDA" and watching the trade execute, the position appear
 - ✓ Workstation UI in a modern fintech style: header (live total, cash, connection status, reset with confirmation), watchlist with flashing prices, change % and SVG sparklines, add/remove — Phase 2
 - ✓ Main chart for the selected ticker from the shared ring buffer; portfolio heatmap; P&L chart on a true time scale ending at the live total; positions table; trade bar — Phase 2
 - ✓ Loading, empty, disconnected and error states in every panel; reduced-motion support; static export served by FastAPI — Phase 2
+- ✓ AI chat: LiteLLM → `gpt-6-luna` (exact pin 1.113.4, frozen lock), structured outputs, `reasoning_effort="low"`, 30 s timeout; portfolio context plus the last 20 messages; watchlist changes then trades auto-executed, each LLM trade validated by `TradeRequest`; results stored — Phase 3
+- ✓ Chat history endpoint, deterministic `LLM_MOCK=true` table, clean 502/503/504 with nothing executed or stored on failure — Phase 3
+- ✓ AI chat panel: history restore, loading state, inline receipts and failures, Retry, "AI did this" glow on watchlist row, position row and heatmap tile, no-key notice — Phase 3
 
 ### Active
 
-**AI chat (PLAN.md §9):**
-- [ ] LiteLLM → OpenAI `gpt-6-luna`, structured outputs, `reasoning_effort="low"`, 30 s timeout
-- [ ] Chat endpoint: portfolio context and the last 20 messages, auto-execution (watchlist changes, then trades), action results stored
-- [ ] Chat history endpoint
-- [ ] Deterministic `LLM_MOCK=true` mode matching the PLAN.md table
-- [ ] Clean 502/503/504 behaviour; nothing executed or stored on failure
-- [ ] Chat executor validates every LLM trade with `TradeRequest` and maps a validation error to a failed per-trade result (Phase 1 decision D-3; `Portfolio.trade` only bounds the upper quantity)
-
-**Frontend (PLAN.md §10), remaining:**
-- [ ] AI chat panel: history, loading state, inline action confirmations and failures
+**Polish (Phase 3 UAT observations, passed by the user):**
+- [ ] Header at 1024 px with a 7-figure total overflows (Reset account off-screen); receipt fill price ellipsized at the chat dock width; composer scrollbar after a two-line message; faint, truncated 503 placeholder; positions table's % Change behind a horizontal scroll at 1280×720 with chat open
 
 **Packaging and testing (PLAN.md §11–12):**
 - [ ] Multi-stage Dockerfile, docker-compose, start/stop scripts (macOS/Linux and Windows), named volume, 127.0.0.1 binding
@@ -90,15 +85,16 @@ Telling the AI "buy 10 NVDA" and watching the trade execute, the position appear
 | Flash on the displayed (rounded) price, never on first paint or reconnect | Raw-price changes can be invisible; deviates from PLAN.md §10 (MKT-02) | ✓ Validated — Phase 2 |
 | Skip the snapshot and return a null total when a held ticker has no price | PLAN.md is silent; avoids recording wrong values (SNAP-02) | — Pending |
 | Green Buy / red Sell; purple for other submit buttons | Trading convention; deviates from PLAN.md's purple submit buttons (PFUI-04) | ✓ Validated — Phase 2 |
-| AI guard rails: ≤10 trades and ≤10 watchlist changes per reply, one chat at a time | Not in PLAN.md; limits runaway or hallucinated actions (CHAT-08, CHAT-09) | — Pending |
+| AI guard rails: ≤10 trades and ≤10 watchlist changes per reply, one chat at a time | Not in PLAN.md; limits runaway or hallucinated actions (CHAT-08, CHAT-09) | ✓ Validated — Phase 3 |
 | Fill at the cached price rounded to cents | PLAN.md is silent; matches what the screen shows (PORT-05) | — Pending |
-| Pin LiteLLM to an exact version, install with a frozen lockfile | Research reports a malicious release (1.107.0) inside PLAN.md's `>=1.101.0` range; unverified, but pinning is safe either way | — Pending |
-| v1 extras: "AI did this" glow, gradients + glow; other research extras deferred to v2 | User choice | — Pending |
+| Pin LiteLLM to an exact version, install with a frozen lockfile | Research reports a malicious release (1.107.0) inside PLAN.md's `>=1.101.0` range; unverified, but pinning is safe either way | ✓ Validated — Phase 3 (`litellm==1.113.4`, 83-package lock human-approved) |
+| v1 extras: "AI did this" glow, gradients + glow; other research extras deferred to v2 | User choice | ✓ Validated — Phase 3 (glow on three surfaces, reduced-motion static variant) |
+| Accept Retry-after-lost-response residuals WR-07 (server clock >~59 s behind browser) and WR-08 (reconcile re-read fails) while history is unloaded | Plan already accepted them as T-03-35 / T-03-37; edge cases on a single-user localhost app | ✓ Accepted — Phase 3 UAT |
 | Accept per-trade cent rounding of cash (UAT D-1) | Simulated money; drift is at most ~½¢ per trade and only with tiny fractional quantities; extends AR-01 / T-01-13 | ✓ Accepted — Phase 1 |
 | Accept DNS-rebinding residual risk past the Origin guard, no Host allowlist (UAT D-2) | App binds to 127.0.0.1 only; cross-origin CSRF is already blocked with 403 | ✓ Accepted — Phase 1 |
 | P&L chart gaps follow the backend thinning tiers and downsample step, not a fixed 5-minute rule | A fixed threshold blanked thinned history older than a day (Phase 2 CR-01) | ✓ Validated — Phase 2 |
 | Browser and server value unrealized P&L from the reported 4 dp quantity and avg_cost | Keeps the UI and `GET /api/portfolio` identical; leaves up to ~1¢ difference against cash actually spent (review WR-02, open) | ✓ Decided — Phase 2 |
-| `Portfolio.trade` callers must pass `TradeRequest`-validated input; Phase 3 owns validating LLM trades (UAT D-3) | Only caller in Phase 1 is the HTTP route behind `TradeRequest`; fix the misleading docstring and carry the rule into CHAT-04 | ✓ Decided — Phase 1 (docstring fix pending) |
+| `Portfolio.trade` callers must pass `TradeRequest`-validated input; Phase 3 owns validating LLM trades (UAT D-3) | Only caller in Phase 1 is the HTTP route behind `TradeRequest`; fix the misleading docstring and carry the rule into CHAT-04 | ✓ Validated — Phase 3 (chat executor validates; docstring fixed) |
 
 ## Evolution
 
@@ -118,4 +114,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-12-15 after Phase 2*
+*Last updated: 2026-12-16 after Phase 3*

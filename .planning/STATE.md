@@ -1,43 +1,43 @@
 ---
 gsd_state_version: "1.0"
-current_phase: 03
-current_phase_name: AI Trading Copilot
-status: executing
-stopped_at: Phase 3 UI-SPEC approved
-last_updated: "2026-12-16T03:02:36.851Z"
-last_activity: 2026-12-15
-last_activity_desc: Phase 03 execution started
-state_head: 11a4e6242918e49d6891f5cb6972df4063c8aaf2
+current_phase: 04
+current_phase_name: Packaging & E2E Verification
+status: planning
+stopped_at: Phase 03 complete, ready to plan Phase 04
+last_updated: "2026-12-16T14:31:59.553Z"
+last_activity: 2026-12-16
+last_activity_desc: Phase 03 complete, transitioned to Phase 04
+state_head: 4b284dc01213dda61607659025c8b939975a5905
 progress:
   total_phases: 4
-  completed_phases: 2
+  completed_phases: 3
   total_plans: 32
-  completed_plans: 31
-  percent: 50
+  completed_plans: 32
+  percent: 75
 ---
 
 # Project State
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-12-15)
+See: .planning/PROJECT.md (updated 2026-12-16)
 
 **Core value:** Telling the AI "buy 10 NVDA" and watching the trade execute, the position appear and the portfolio visuals update instantly, on top of a live, streaming, polished interface.
-**Current focus:** Phase 03 — AI Trading Copilot
+**Current focus:** Phase 04 — Packaging & E2E Verification
 
 ## Current Position
 
-Phase: 03 (AI Trading Copilot) — EXECUTING
-Plan: 10 of 10
-Status: Executing Phase 03
-Last activity: 2026-12-15 — Phase 03 execution started
+Phase: 04 — Packaging & E2E Verification
+Plan: Not started
+Status: Ready to plan
+Last activity: 2026-12-16 — Phase 03 complete, transitioned to Phase 04
 
-Progress: [█████░░░░░] 50%
+Progress: [████████░░] 75%
 
 ## Performance Metrics
 
 **Velocity:**
-- Total plans completed: 22
+- Total plans completed: 32
 - Average duration: -
 - Total execution time: 0.0 hours
 
@@ -47,6 +47,7 @@ Progress: [█████░░░░░] 50%
 |-------|-------|-------|----------|
 | 01 | 8 | - | - |
 | 02 | 14 | - | - |
+| 03 | 10 | - | - |
 
 **Recent Trend:**
 - Last 5 plans: -
@@ -66,23 +67,22 @@ Recent decisions affecting current work:
 - [Roadmap]: Unit tests ship with each phase; Phase 4 owns TEST-01/02 as the PLAN.md §12 completeness audit
 - [Phase 1 UAT]: Accepted cent-rounding drift (D-1) and DNS-rebinding residual risk (D-2); `Portfolio.trade` requires `TradeRequest`-validated input, Phase 3 validates LLM trades (D-3)
 - [Phase 2]: P&L chart breaks follow backend thinning tiers; browser and server share the 4 dp P&L basis; selection hand-off on removal happens before the refetch (wraps to the first row when the last row is removed)
+- [Phase 3]: LiteLLM pinned to 1.113.4 with a human-approved frozen lock; chat executor validates every LLM trade with `TradeRequest`; WR-07/WR-08 Retry residuals accepted (T-03-35/T-03-37)
 - [Requirements]: Approved deviations: flash on displayed price (MKT-02), null total and skipped snapshot when a held price is missing (SNAP-02), green/red Buy/Sell (PFUI-04), AI action caps and single-flight chat (CHAT-08/09), fill at cents (PORT-05)
 
 ### Pending Todos
 
-- Fix the `Portfolio.trade` docstring to say callers must pass `TradeRequest`-validated input (Phase 1 decision D-3; one comment, e.g. via `/gsd-fast`)
 - Phase 2 review WR-01 (back-to-back watchlist removals can apply a stale selection) and WR-02 (P&L ~1¢ off cash for multi-lot positions; fix would change the PLAN.md §8 shape, needs a decision) — see 02-REVIEW.md
 - Hand-mark the 4 stale rows in 02-REVIEW-DISPOSITION.md (CR-01, WR-03, WR-05 fixed; WR-04 superseded by WR-02)
 - Phase 2 UAT observations the user passed: tablet header overflows at 768–900 px (Reset off-screen); heatmap labels at 15 positions; focus drops to body after keyboard removal; charts repeat time-axis labels; P&L live tail throttled to 1 s
 - Old review IN-01 (post-commit price-sync exception can 500 an already-committed write) and IN-02 (`transaction()` ROLLBACK masking): low severity, untracked since the disposition replaced them
 
+- Phase 3 UAT observations the user passed (automated Playwright check): header at 1024 px with a 7-figure total overflows (Reset off-screen, doc 1073 px); receipt fill price ellipsized at the 376 px dock; composer scrollbar after a two-line message; 503 placeholder at 40% opacity and truncated; positions % Change behind horizontal scroll at 1280×720 with chat open; P&L y-axis can dip below $0 after a large jump; missing favicon (404)
+
 ### Blockers/Concerns
 
 - [Phase 4]: uvicorn graceful shutdown hangs while an SSE client is connected (stream never ends); fix before Docker stop scripts / E2E restarts
-- [Phase 3]: Spike: LiteLLM strict json_schema + `reasoning_effort="low"` + timeout with `gpt-6-luna` (undocumented)
 - [Phase 4]: Spike: a Playwright SSE disconnect that really drops the stream in Chromium
-- [Phase 3]: Chat executor must validate each LLM trade with `TradeRequest.model_validate` (T-01-27, CHAT-04); `apply_trade` only rejects oversize quantities
-- [Phase 3]: LiteLLM supply-chain claim unverified; pin an exact version and use a frozen lockfile regardless
 
 ## Deferred Items
 
@@ -94,6 +94,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-15T23:25:29.382Z
-Stopped at: Phase 3 UI-SPEC approved
-Resume file: .planning/phases/03-ai-trading-copilot/03-UI-SPEC.md
+Last session: 2026-12-16T14:35:00Z
+Stopped at: Phase 03 complete, ready to plan Phase 04
+Resume file: None

@@ -14,7 +14,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 
 - [x] **Phase 1: Backend Trading API** - Fixes, shared Portfolio service, portfolio/trade/watchlist/reset/history endpoints, snapshots and cleanup (completed 2026-12-15)
 - [x] **Phase 2: Trading Workstation UI** - Live dark-fintech frontend: watchlist, main chart, heatmap, P&L chart, positions, trade bar, header and reset (completed 2026-12-15)
-- [ ] **Phase 3: AI Trading Copilot** - LLM chat (mock first, then gpt-6-luna) that auto-executes trades and watchlist changes, plus the chat sidebar
+- [x] **Phase 3: AI Trading Copilot** - LLM chat (mock first, then gpt-6-luna) that auto-executes trades and watchlist changes, plus the chat sidebar (completed 2026-12-16)
 - [ ] **Phase 4: Packaging & E2E Verification** - Docker image, volume, start/stop scripts, compose, and complete unit + Playwright coverage
 
 ## Phase Details
@@ -113,7 +113,7 @@ Plans:
   3. With `LLM_MOCK=true` and no API key, PLAN.md's keyword table drives deterministic replies through the same execution path (e.g. "sell" with nothing held shows an inline failure). With a real key, `gpt-6-luna` replies through strict structured output that draws on the live portfolio context and the last 20 messages
   4. When the LLM call fails, times out or returns malformed output, nothing is executed or stored. The API returns 502 or 504, and the user's message is marked failed with a Retry option. Without `OPENAI_API_KEY` (and not in mock mode), chat returns 503, the panel shows a persistent notice, and the rest of the app keeps working
   5. One reply never executes more than 10 trades or 10 watchlist changes; the extras are reported as failed. A second chat request sent while one is in progress waits or is rejected cleanly and never double-executes
-**Plans:** 10/10 plans executed (1 gap-closure plan pending)
+**Plans:** 10/10 plans complete (1 gap-closure plan pending)
 
 Plans:
 **Wave 1**
@@ -171,5 +171,5 @@ Phases execute in numeric order: 1 → 2 → 3 → 4
 |-------|----------------|--------|-----------|
 | 1. Backend Trading API | 8/8 | Complete    | 2026-12-15 |
 | 2. Trading Workstation UI | 14/14 | Complete    | 2026-12-15 |
-| 3. AI Trading Copilot | 10/10 | In Progress | - |
+| 3. AI Trading Copilot | 10/10 | Complete    | 2026-12-16 |
 | 4. Packaging & E2E Verification | 0/TBD | Not started | - |
