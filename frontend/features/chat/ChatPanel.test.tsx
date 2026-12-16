@@ -475,7 +475,8 @@ describe("chat panel states", () => {
     expect(heading).toHaveAttribute("id", "chat-title");
     expect(panel).toHaveAttribute("aria-labelledby", "chat-title");
     const mark = panel.querySelector("svg.lucide-sparkles");
-    expect(mark?.compareDocumentPosition(heading)! & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(mark).not.toBeNull();
+    expect(mark!.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("keeps the newest message in view by the auto-scroll rules", () => {

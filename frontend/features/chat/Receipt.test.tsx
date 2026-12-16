@@ -67,7 +67,7 @@ describe("Receipt", () => {
       </ul>,
     );
     const receipt = screen.getByTestId("chat-receipt");
-    expect(receipt).toHaveAttribute("role", "listitem");
+    expect(screen.getByRole("listitem")).toBe(receipt);
     expect(receipt).toHaveAttribute("data-kind", "trade");
     expect(receipt).toHaveAttribute("data-status", "executed");
     expect(receipt).toHaveAttribute("data-ticker", "NVDA");

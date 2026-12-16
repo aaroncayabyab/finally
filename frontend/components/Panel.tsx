@@ -9,6 +9,10 @@ import { cn } from "@/lib/cn";
 
 export type PanelProps = {
   title?: string;
+  /** A decorative icon before the title (the chat's avatar mark); hidden from assistive tech. */
+  titleIcon?: ReactNode;
+  /** Overrides the generated heading id, for an outer element's aria-labelledby (chat drawer). */
+  titleId?: string;
   /** Shown after the title as a bare number ("Positions 3"). */
   count?: number;
   actions?: ReactNode;
@@ -22,6 +26,8 @@ export type PanelProps = {
 
 export function Panel({
   title,
+  titleIcon,
+  titleId: titleIdProp,
   count,
   actions,
   flush = false,
@@ -30,7 +36,8 @@ export function Panel({
   testId,
   children,
 }: PanelProps) {
-  const titleId = useId();
+  const generatedId = useId();
+  const titleId = titleIdProp ?? generatedId;
   const hasHeader = title != null || actions != null;
   return (
     <section
@@ -44,6 +51,11 @@ export function Panel({
       {hasHeader && (
         <div className="flex h-10 shrink-0 items-center justify-between gap-2 px-3">
           <div className="flex min-w-0 items-baseline gap-2">
+            {titleIcon != null && (
+              <span aria-hidden="true" className="flex shrink-0 self-center">
+                {titleIcon}
+              </span>
+            )}
             {title != null && (
               <h2
                 id={titleId}
@@ -71,11 +83,13 @@ export type PanelStateProps = {
   body?: string;
   action?: { label: string; onClick: () => void };
   className?: string;
+  testId?: string;
 };
 
-export function PanelState({ icon, heading, body, action, className }: PanelStateProps) {
+export function PanelState({ icon, heading, body, action, className, testId }: PanelStateProps) {
   return (
     <div
+      data-testid={testId}
       className={cn(
         "flex h-full flex-col items-center justify-center gap-2 p-6 text-center",
         className,
