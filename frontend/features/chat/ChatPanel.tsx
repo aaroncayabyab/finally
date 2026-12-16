@@ -5,15 +5,15 @@
 // conversation, then the pinned composer. Layout (docked, rail, drawer) belongs to the caller.
 "use client";
 
-import { KeyRound, SendHorizontal } from "lucide-react";
-import { type FormEvent, type ReactNode, type RefObject, useState } from "react";
+import { KeyRound } from "lucide-react";
+import type { ReactNode, RefObject } from "react";
 
-import { Button } from "@/components/Button";
 import { Panel } from "@/components/Panel";
-import { sendChat, useChatItems, useChatPending, useChatUnavailable } from "@/lib/chat/chatStore";
+import { useChatItems, useChatUnavailable } from "@/lib/chat/chatStore";
 import { cn } from "@/lib/cn";
 
 import { AvatarMark } from "./AvatarMark";
+import { Composer } from "./Composer";
 import { MessageList, UNAVAILABLE_BODY } from "./MessageList";
 
 export type ChatPanelProps = {
@@ -41,19 +41,8 @@ function UnavailableBar() {
 
 export function ChatPanel({ headerAction, inputRef, titleId, className }: ChatPanelProps) {
   const items = useChatItems();
-  const pending = useChatPending();
   const unavailable = useChatUnavailable();
-  const [text, setText] = useState("");
-  const canSend = text.trim() !== "" && !pending;
   const showBar = unavailable !== null && items.some((it) => it.status === "sent");
-
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!canSend) return;
-    const message = text;
-    setText("");
-    void sendChat(message);
-  }
 
   return (
     <Panel
@@ -68,38 +57,7 @@ export function ChatPanel({ headerAction, inputRef, titleId, className }: ChatPa
     >
       <MessageList />
       {showBar && <UnavailableBar />}
-      <form onSubmit={submit} className="flex shrink-0 items-end gap-2 border-t border-border p-4">
-        <textarea
-          ref={inputRef}
-          data-testid="chat-input"
-          aria-label="Message FinAlly"
-          placeholder="Ask FinAlly or tell it to trade…"
-          rows={1}
-          // The server's 2000-character cap; maxLength counts UTF-16 units, so never looser.
-          maxLength={2000}
-          enterKeyHint="send"
-          value={text}
-          onChange={(event) => setText(event.target.value)}
-          className={cn(
-            "max-h-[120px] min-h-10 min-w-0 flex-1 resize-none rounded-md border border-border",
-            "bg-raised px-3 py-2 text-sm leading-5 text-ink placeholder:text-ink-faint",
-            "transition-[border-color,box-shadow] duration-(--motion-fast) ease-out",
-            "enabled:hover:border-border-strong focus:border-primary focus:focus-glow",
-          )}
-        />
-        <Button
-          type="submit"
-          variant="submit"
-          size="lg"
-          data-testid="chat-send"
-          aria-label="Send message"
-          icon={<SendHorizontal aria-hidden="true" />}
-          disabled={!canSend}
-          className="w-24"
-        >
-          Send
-        </Button>
-      </form>
+      <Composer inputRef={inputRef} />
     </Panel>
   );
 }
