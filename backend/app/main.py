@@ -1,7 +1,10 @@
 """FastAPI app: lifespan wiring of the database, market data, snapshots and chat (PLAN.md §6-9).
 
 Run with a single worker: the price cache and the data source live in this process.
-    uv run uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 1
+    uv run uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 1 --timeout-graceful-shutdown 5
+
+On SIGTERM or SIGINT a shutdown flag ends every open SSE stream, so uvicorn can finish at
+once; its graceful-shutdown timeout is only the backstop for a slow chat call.
 
 FINALLY_DB_PATH sets the SQLite file and FINALLY_STATIC_DIR the frontend build directory.
 Without a build (no index.html) the app serves the API only.
@@ -10,6 +13,9 @@ Without a build (no index.html) the app serves the API only.
 import asyncio
 import logging
 import os
+import signal
+import threading
+from collections.abc import Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -65,6 +71,52 @@ def configure_logging() -> None:
     logger.setLevel(logging.INFO)
 
 
+# --- shutdown signal ---
+
+
+def chain_shutdown_signals(flag: threading.Event) -> Callable[[], None]:
+    """Set `flag` on SIGINT or SIGTERM, then run the handler that was installed before.
+
+    Uvicorn installs its signal handlers before lifespan startup and, on shutdown, waits
+    for every open response to finish before lifespan shutdown runs. An SSE stream never
+    finishes by itself, so without this `docker stop` waited out its timeout and ended in
+    SIGKILL (04-RESEARCH Pattern 3, STATE.md Phase 4 blocker). The stream route watches
+    `flag` and ends its generator when it is set.
+
+    The previous handler still runs: uvicorn's when serving, so it begins its shutdown as
+    usual. When it was the default action (no uvicorn, e.g. a plain script), the signal is
+    re-raised with the default restored, so it still ends the process. An ignored signal,
+    or one whose handler was not installed from Python, only sets the flag.
+
+    Returns a function that reinstalls the previous handlers. Signal handlers can only be
+    set on the main thread, so elsewhere this installs nothing and returns a no-op.
+    """
+    if threading.current_thread() is not threading.main_thread():
+        return lambda: None
+
+    previous: dict[signal.Signals, object] = {}
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        prev = signal.getsignal(sig)
+
+        def handler(signum: int, frame: object, prev: object = prev) -> None:
+            flag.set()
+            if callable(prev):
+                prev(signum, frame)
+            elif prev == signal.SIG_DFL:
+                signal.signal(signum, signal.SIG_DFL)
+                signal.raise_signal(signum)
+
+        signal.signal(sig, handler)
+        previous[sig] = prev
+
+    def restore() -> None:
+        for sig, prev in previous.items():
+            # None means a handler Python cannot reinstall; the default action is closest.
+            signal.signal(sig, signal.SIG_DFL if prev is None else prev)
+
+    return restore
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()  # PLAN.md §7: before any background task starts
@@ -87,9 +139,13 @@ async def lifespan(app: FastAPI):
         ),
     ]
     app.state.background_tasks = tasks
+    # Set on SIGTERM/SIGINT; open SSE streams end when it is (app/market/stream.py).
+    app.state.shutting_down = threading.Event()
+    restore_signals = chain_shutdown_signals(app.state.shutting_down)
     try:
         yield
     finally:
+        restore_signals()
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)  # stopped before the source
