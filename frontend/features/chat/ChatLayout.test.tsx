@@ -60,7 +60,7 @@ describe("chat layout from 1280 px up", () => {
 
     const slot = screen.getByTestId("chat-slot");
     const panel = within(slot).getByTestId("chat-panel");
-    expect(panel.className.includes("w-[360px]")).toBe(true);
+    expect(panel).toHaveClass("h-full", "w-[360px]");
     expect(within(panel).getByTestId("chat-collapse")).toHaveAccessibleName(
       "Collapse FinAlly AI",
     );

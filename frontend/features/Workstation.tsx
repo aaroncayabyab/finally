@@ -10,6 +10,7 @@ import { useEffect, useMemo } from "react";
 
 import { Toaster } from "@/components/Toaster";
 import { MainChart } from "@/features/chart/MainChart";
+import { ChatDock } from "@/features/chat/ChatDock";
 import { ChatPanel } from "@/features/chat/ChatPanel";
 import { Header } from "@/features/header/Header";
 import { Heatmap } from "@/features/heatmap/Heatmap";
@@ -22,6 +23,7 @@ import {
   usePortfolioResource,
   useWatchlistResource,
 } from "@/lib/account/accountStore";
+import { useIsDesktop } from "@/lib/chat/chatLayoutStore";
 import { loadChatHistory } from "@/lib/chat/chatStore";
 import { connectPrices } from "@/lib/market/priceStream";
 import { reconcileSelection } from "@/lib/ui/selectionStore";
@@ -53,6 +55,8 @@ function SelectionSync() {
 }
 
 export function Workstation() {
+  const isDesktop = useIsDesktop();
+
   useEffect(() => connectPrices(), []);
 
   useEffect(() => {
@@ -102,7 +106,7 @@ export function Workstation() {
           aria-label="AI assistant"
           className="h-[480px] lg:h-auto lg:min-h-0 lg:pl-4"
         >
-          <ChatPanel />
+          {isDesktop ? <ChatDock /> : <ChatPanel />}
         </aside>
       </main>
     </div>
