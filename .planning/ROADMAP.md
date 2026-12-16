@@ -155,7 +155,21 @@ Plans:
   3. Without an OpenAI key in `.env`, the containerized app works fully except chat, which shows its 503 notice. The image contains no `.env`, `node_modules` or local database
   4. The Playwright suite in `test/` passes against a fresh container (no volume, `LLM_MOCK=true`, simulator). It covers fresh start, add and remove ticker, buy, sell, heatmap and P&L chart, mocked chat with an inline trade, an inline failure and history after refresh, reset, and SSE reconnection
   5. Backend pytest and frontend Vitest cover every PLAN.md §12 unit scenario, and all suites pass with clean backend lint
-**Plans**: TBD
+**Plans:** 5 plans
+
+Plans:
+**Wave 1**
+- [ ] 04-01-PLAN.md — Tracer: start_mac.sh builds the multi-stage image and runs it loopback-only on finally-data, stop_mac.sh keeps the data across a rebuild; .dockerignore, .gitattributes; SIGTERM flag ends SSE streams so docker stop is fast and clean
+
+**Wave 2**
+- [ ] 04-02-PLAN.md — Windows start/stop scripts, docker-compose.yml on the same named volume and loopback port, .env.example literal-values note, README run and test instructions, PLAN.md §12 unit coverage audit (TEST-01, TEST-02)
+- [ ] 04-03-PLAN.md — Playwright harness in test/ owning throwaway finally-e2e containers (mock LLM and no key), blocking human review of the npm lock before install, fresh-start scenario
+
+**Wave 3**
+- [ ] 04-04-PLAN.md — E2E scenarios: watchlist add/remove, buy, sell, heatmap and P&L chart, mocked chat with inline trade, failure and history after reload, reset, SSE reconnection (held route and real restart), no-key container
+
+**Wave 4**
+- [ ] 04-05-PLAN.md — Opt-in packaging suite (image audit, persistence across rebuild, real scripts, compose parity) and the final gate across every suite (TEST-04), with end-of-phase human checks
 **Notes**:
   - Unit tests are written in each earlier phase alongside the code. TEST-01 and TEST-02 here are the completeness audit against PLAN.md §12 and fill any gaps.
   - Spike: an SSE disconnect that really drops the stream in Chromium (`setOffline` may not; fallbacks are `docker restart` or a test hook).
@@ -172,4 +186,4 @@ Phases execute in numeric order: 1 → 2 → 3 → 4
 | 1. Backend Trading API | 8/8 | Complete    | 2026-12-15 |
 | 2. Trading Workstation UI | 14/14 | Complete    | 2026-12-15 |
 | 3. AI Trading Copilot | 10/10 | Complete    | 2026-12-16 |
-| 4. Packaging & E2E Verification | 0/TBD | Not started | - |
+| 4. Packaging & E2E Verification | 0/5 | Planned | - |
