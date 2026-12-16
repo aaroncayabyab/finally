@@ -54,7 +54,7 @@
 - [ ] **CHAT-02**: The LLM call uses LiteLLM (pinned to an exact version ≥ 1.101.0, async) → OpenAI `gpt-6-luna`, with strict structured outputs (`message`, `trades`, `watchlist_changes`, all required), `reasoning_effort="low"`, a 30 s timeout and no retries
 - [ ] **CHAT-03**: The prompt includes the system prompt from PLAN.md §9, the current portfolio context (cash, positions with P&L, watchlist with live prices, total value) and the last 20 messages, including past action results
 - [ ] **CHAT-04**: Watchlist changes execute before trades. Trades execute in order and independently, through the same validation and service layer as manual trades. Each action gets its own result (executed/failed plus error)
-- [ ] **CHAT-05**: The user message, the assistant message and every action result are stored in `chat_messages`; `GET /api/chat` returns the history oldest first
+- [x] **CHAT-05**: The user message, the assistant message and every action result are stored in `chat_messages`; `GET /api/chat` returns the history oldest first
 - [ ] **CHAT-06**: When the LLM call fails, times out or returns malformed output, nothing is executed or stored. The API returns 502 (failure or malformed output), 504 (timeout) or 503 (no `OPENAI_API_KEY` and not mock mode)
 - [ ] **CHAT-07**: With `LLM_MOCK=true`, responses come deterministically from PLAN.md's keyword table (buy/sell/add/remove/other, first match, case-insensitive) and go through the same execution path
 - [ ] **CHAT-08**: A single chat reply executes at most 10 trades and 10 watchlist changes; extra actions are reported as failed with a clear error **[DEVIATION: guard rail not in PLAN.md; approved]**
@@ -202,7 +202,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | CHAT-02 | Phase 3 | Pending |
 | CHAT-03 | Phase 3 | Pending |
 | CHAT-04 | Phase 3 | Pending |
-| CHAT-05 | Phase 3 | Pending |
+| CHAT-05 | Phase 3 | Complete |
 | CHAT-06 | Phase 3 | Pending |
 | CHAT-07 | Phase 3 | Pending |
 | CHAT-08 | Phase 3 | Pending |
