@@ -1,14 +1,16 @@
 // frontend/features/heatmap/Heatmap.test.tsx
-// The holdings map (PFUI-01): states, P&L-signed tiles, awaiting-price list, selection and legend.
+// The holdings map (PFUI-01): states, P&L-signed tiles, awaiting-price list, selection, legend
+// and the "AI did this" overlay glow (CHATUI-05).
 // jsdom has no layout, so a ResizeObserver stub reports the plot size and tests assert data
 // attributes and text rather than geometry (RESEARCH Pitfall 9).
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { _resetAccountForTests, accountStore } from "@/lib/account/accountStore";
 import type { Portfolio, Position, PriceRow } from "@/lib/api/types";
 import { marketStore } from "@/lib/market/marketStore";
 import { heatLayoutStore } from "@/lib/portfolio/heatmap";
+import { _resetHighlightsForTests, highlightTickers } from "@/lib/ui/highlightStore";
 import { _resetSelectionForTests, selectionStore } from "@/lib/ui/selectionStore";
 
 import { Heatmap } from "./Heatmap";
@@ -74,6 +76,11 @@ describe("Heatmap", () => {
     _resetSelectionForTests();
     marketStore.setState(marketStore.getInitialState(), true);
     heatLayoutStore.setState(heatLayoutStore.getInitialState(), true);
+    _resetHighlightsForTests();
+  });
+
+  afterEach(() => {
+    _resetHighlightsForTests();
   });
 
   it("shows one full-plot skeleton until the portfolio first loads", () => {
@@ -174,5 +181,88 @@ describe("Heatmap", () => {
     render(<Heatmap />);
     expect(screen.getByText("−5%")).toBeInTheDocument();
     expect(screen.getByText("+5%")).toBeInTheDocument();
+  });
+
+  describe("AI highlight", () => {
+    const overlay = (ticker: string) =>
+      screen.getByTestId(`heatmap-tile-${ticker}`).querySelector("rect.highlight-accent-svg");
+
+    it("draws an inset accent overlay between the fill and the labels for source ai", () => {
+      seedThree();
+      render(<Heatmap />);
+      act(() => highlightTickers(["MSFT"], "ai"));
+
+      const tile = screen.getByTestId("heatmap-tile-MSFT");
+      expect(tile).toHaveAttribute("data-highlight", "ai");
+      const glows = tile.querySelectorAll("rect.highlight-accent-svg");
+      expect(glows).toHaveLength(1);
+      const glow = glows[0];
+      const fill = tile.querySelector("rect") as SVGRectElement;
+      const num = (el: Element, name: string) => Number(el.getAttribute(name));
+      expect(num(glow, "x")).toBe(num(fill, "x") + 1);
+      expect(num(glow, "y")).toBe(num(fill, "y") + 1);
+      expect(num(glow, "width")).toBe(num(fill, "width") - 2);
+      expect(num(glow, "height")).toBe(num(fill, "height") - 2);
+      expect(glow).toHaveAttribute("rx", "3");
+      expect(glow).toHaveAttribute("stroke-width", "2");
+      expect(glow).toHaveAttribute("pointer-events", "none");
+      expect((glow as SVGRectElement).style.stroke).toBe("var(--color-accent)");
+      expect((glow as SVGRectElement).style.fill).toBe("var(--color-accent)");
+
+      // After the fill rect, before the labels, so the transient glow sits on the tile.
+      const children = Array.from(tile.children);
+      expect(children.indexOf(glow)).toBeGreaterThan(children.indexOf(fill));
+      expect(children.indexOf(glow)).toBeLessThan(children.indexOf(tile.querySelector("text")!));
+
+      expect(screen.getByTestId("heatmap-tile-AAPL")).not.toHaveAttribute("data-highlight");
+      expect(overlay("AAPL")).toBeNull();
+    });
+
+    it("keeps the selected outline alongside the glow", () => {
+      seedThree();
+      render(<Heatmap />);
+      act(() => {
+        fireEvent.click(screen.getByTestId("heatmap-tile-MSFT"));
+      });
+      act(() => highlightTickers(["MSFT"], "ai"));
+      const tile = screen.getByTestId("heatmap-tile-MSFT");
+      expect(tile).toHaveAttribute("data-selected", "true");
+      expect(overlay("MSFT")).not.toBeNull();
+      // The selected outline is a separate unfilled rect.
+      expect(tile.querySelectorAll("rect[fill='none'][stroke-width='2']")).toHaveLength(1);
+    });
+
+    it("renders no overlay for a manual (user) highlight", () => {
+      seedThree();
+      render(<Heatmap />);
+      act(() => highlightTickers(["MSFT"], "user"));
+      expect(screen.getByTestId("heatmap-tile-MSFT")).not.toHaveAttribute("data-highlight");
+      expect(overlay("MSFT")).toBeNull();
+    });
+
+    it("removes the overlay when its animation ends", () => {
+      seedThree();
+      render(<Heatmap />);
+      act(() => highlightTickers(["AAPL"], "ai"));
+      fireEvent.animationEnd(overlay("AAPL")!);
+      expect(overlay("AAPL")).toBeNull();
+      expect(screen.getByTestId("heatmap-tile-AAPL")).not.toHaveAttribute("data-highlight");
+    });
+
+    it("removes the overlay after 1500 ms", () => {
+      vi.useFakeTimers();
+      try {
+        seedThree();
+        render(<Heatmap />);
+        act(() => highlightTickers(["AAPL"], "ai"));
+        expect(overlay("AAPL")).not.toBeNull();
+        act(() => {
+          vi.advanceTimersByTime(1500);
+        });
+        expect(overlay("AAPL")).toBeNull();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
   });
 });
