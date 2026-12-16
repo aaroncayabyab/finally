@@ -100,7 +100,7 @@
 - [ ] **PKG-02**: The database persists in the named volume `finally-data` mounted at `/app/db`, surviving container stop, removal and rebuild
 - [ ] **PKG-03**: `scripts/start_mac.sh` and `scripts/stop_mac.sh` (macOS/Linux) and `scripts/start_windows.ps1` and `scripts/stop_windows.ps1` (Windows) build if needed (or with `--build`), copy `.env.example` to `.env` if missing, run with the volume, the `127.0.0.1:8000` mapping and `--env-file .env`, print the URL, stop without removing the volume, and are idempotent
 - [ ] **PKG-04**: `docker-compose.yml` uses the same volume (explicit `name: finally-data`), the `127.0.0.1` port mapping and the `.env` file
-- [ ] **PKG-05**: `.env.example` is committed with `OPENAI_API_KEY`, `MASSIVE_API_KEY` and `LLM_MOCK`; without an OpenAI key, everything except chat works
+- [x] **PKG-05**: `.env.example` is committed with `OPENAI_API_KEY`, `MASSIVE_API_KEY` and `LLM_MOCK`; without an OpenAI key, everything except chat works
 
 ### Testing
 
@@ -216,7 +216,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | PKG-02 | Phase 4 | Pending |
 | PKG-03 | Phase 4 | Pending |
 | PKG-04 | Phase 4 | Pending |
-| PKG-05 | Phase 4 | Pending |
+| PKG-05 | Phase 4 | Complete |
 | TEST-01 | Phase 4 | Complete |
 | TEST-02 | Phase 4 | Complete |
 | TEST-03 | Phase 4 | Pending |
