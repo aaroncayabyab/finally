@@ -8,12 +8,15 @@ Market source methods are never called from a worker thread: the simulator has n
 """
 
 import asyncio
+import json
 import logging
 import math
 import sqlite3
 import time
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from decimal import Decimal
+from typing import Literal
 
 from app.database import (
     DEFAULT_USER,
@@ -32,6 +35,28 @@ from app.services.trading import Side, TradeResult
 from app.services.valuation import PortfolioView, PositionRow, read_holdings, value_portfolio
 
 log = logging.getLogger(__name__)
+
+
+# --- chat commands ---
+
+
+@dataclass(frozen=True, slots=True)
+class TradeCommand:
+    """One validated AI trade: a normalized ticker, a side and a TradeRequest-checked
+    quantity (STATE.md D-3)."""
+
+    ticker: str
+    side: Side
+    quantity: Decimal
+
+
+@dataclass(frozen=True, slots=True)
+class WatchCommand:
+    """One validated AI watchlist change on a normalized ticker."""
+
+    ticker: str
+    action: Literal["add", "remove"]
+
 
 # --- snapshots ---
 
@@ -162,6 +187,80 @@ def _remove_watch_unit(ticker: str) -> bool:
         return cursor.rowcount == 1
 
 
+# --- chat ---
+
+
+def _chat_turn_unit(user_text: str, reply_text: str, actions: Mapping[str, object]) -> str:
+    """Store one chat turn: the user row, then the assistant row (PLAN.md §9 step 7).
+
+    One transaction and one created_at for both rows, the user row first, so ids order
+    them. NaN or infinity in the actions raises rather than storing invalid JSON. Runs on a
+    worker thread; returns the shared created_at.
+    """
+    encoded = json.dumps(actions, allow_nan=False)
+    now = utc_now_iso()
+    with transaction() as conn:
+        conn.executemany(
+            "INSERT INTO chat_messages (user_id, role, content, actions, created_at) "
+            "VALUES (?, ?, ?, ?, ?)",
+            [
+                (DEFAULT_USER, "user", user_text, None, now),
+                (DEFAULT_USER, "assistant", reply_text, encoded, now),
+            ],
+        )
+    return now
+
+
+def _chat_row(row: sqlite3.Row) -> dict[str, object]:
+    """A stored message in the PLAN.md §8 chat shape; user rows have actions null."""
+    actions = row["actions"]
+    return {
+        "role": row["role"],
+        "content": row["content"],
+        "actions": json.loads(actions) if actions is not None else None,
+        "created_at": row["created_at"],
+    }
+
+
+def _chat_rows_unit(limit: int | None) -> list[dict[str, object]]:
+    """The newest `limit` messages (every message when None), oldest first.
+
+    Ordered by id, never created_at, which has one-second resolution. Runs on a worker
+    thread.
+    """
+    sql = (
+        "SELECT role, content, actions, created_at FROM chat_messages "
+        "WHERE user_id = ? ORDER BY id DESC"
+    )
+    params: tuple[object, ...] = (DEFAULT_USER,)
+    if limit is not None:
+        sql += " LIMIT ?"
+        params += (limit,)
+    with read_transaction() as conn:
+        rows = conn.execute(sql, params).fetchall()
+    return [_chat_row(row) for row in reversed(rows)]
+
+
+def _failed_trade(ticker: str, side: str, quantity: float | None, error: str) -> dict[str, object]:
+    return {
+        "ticker": ticker,
+        "side": side,
+        "quantity": quantity,
+        "price": None,
+        "status": "failed",
+        "error": error,
+    }
+
+
+def _watch_result(ticker: str, action: str, error: str | None = None) -> dict[str, object]:
+    return {
+        "ticker": ticker,
+        "action": action,
+        "status": "executed" if error is None else "failed",
+        "error": error,
+    }
+
+
 class Portfolio:
     """Owns every write to the simulated account. Build it inside the lifespan, so its
     lock belongs to the running event loop."""
@@ -182,15 +281,19 @@ class Portfolio:
         rather than a Decimal error.
         """
         async with self._lock:
-            entry = self._cache.get(ticker)
-            # The same expression as PriceUpdate.to_dict(): the fill is what SSE showed.
-            fill = Decimal(str(round(entry.price, 2))) if entry is not None else None
-            if fill is None or not fill.is_finite() or fill <= 0:
-                raise TradeRejected(f"No price available for {ticker}")
-            prices = self._price_map()  # the same cache state as the fill, for the snapshot
-            result = await asyncio.to_thread(_trade_unit, ticker, side, quantity, fill, prices)
-            await self._sync_priced_tickers()
-            return result
+            return await self._trade_locked(ticker, side, quantity)
+
+    async def _trade_locked(self, ticker: str, side: Side, quantity: Decimal) -> TradeResult:
+        """The body of trade(). The caller holds self._lock (asyncio.Lock is not reentrant)."""
+        entry = self._cache.get(ticker)
+        # The same expression as PriceUpdate.to_dict(): the fill is what SSE showed.
+        fill = Decimal(str(round(entry.price, 2))) if entry is not None else None
+        if fill is None or not fill.is_finite() or fill <= 0:
+            raise TradeRejected(f"No price available for {ticker}")
+        prices = self._price_map()  # the same cache state as the fill, for the snapshot
+        result = await asyncio.to_thread(_trade_unit, ticker, side, quantity, fill, prices)
+        await self._sync_priced_tickers()
+        return result
 
     async def record_snapshot(self) -> bool:
         """Store the account's total value now; False when a holding is unpriced.
@@ -259,17 +362,99 @@ class Portfolio:
         its next successful poll. There is no size cap (locked decision for this phase).
         """
         async with self._lock:
-            await asyncio.to_thread(_add_watch_unit, ticker)
-            await self._sync_priced_tickers()
-            return self._entry(ticker)
+            return await self._add_watch_locked(ticker)
+
+    async def _add_watch_locked(self, ticker: str) -> dict[str, object]:
+        """The body of add_to_watchlist(). The caller holds self._lock."""
+        await asyncio.to_thread(_add_watch_unit, ticker)
+        await self._sync_priced_tickers()
+        return self._entry(ticker)
 
     async def remove_from_watchlist(self, ticker: str) -> None:
         """Stop watching a normalized ticker. A held ticker stays priced (watchlist ∪
         positions). Raises NotOnWatchlist when it was not watched."""
         async with self._lock:
-            if not await asyncio.to_thread(_remove_watch_unit, ticker):
-                raise NotOnWatchlist(f"{ticker} is not on the watchlist")
-            await self._sync_priced_tickers()
+            await self._remove_watch_locked(ticker)
+
+    async def _remove_watch_locked(self, ticker: str) -> None:
+        """The body of remove_from_watchlist(). The caller holds self._lock."""
+        if not await asyncio.to_thread(_remove_watch_unit, ticker):
+            raise NotOnWatchlist(f"{ticker} is not on the watchlist")
+        await self._sync_priced_tickers()
+
+    # --- chat ---
+
+    async def apply_chat_turn(
+        self,
+        user_text: str,
+        reply_text: str,
+        watchlist: Sequence[WatchCommand | dict[str, object]],
+        trades: Sequence[TradeCommand | dict[str, object]],
+    ) -> dict[str, object]:
+        """Execute an AI reply's actions and store the turn; return the assistant message.
+
+        PLAN.md §9: watchlist changes run first, then trades, each in order and
+        independently, so one failure never stops the rest. A dict item is a result that
+        already failed validation and is reported as is. The lock is held once for the whole
+        turn, so a reset or a manual trade lands wholly before or after it, and the stored
+        results always describe what happened. The LLM call happened before this, outside
+        the lock.
+        """
+        async with self._lock:
+            watch_results = [await self._run_watch(item) for item in watchlist]
+            trade_results = [await self._run_trade(item) for item in trades]
+            actions = {"watchlist_changes": watch_results, "trades": trade_results}
+            created_at = await asyncio.to_thread(_chat_turn_unit, user_text, reply_text, actions)
+        return {
+            "role": "assistant",
+            "content": reply_text,
+            "actions": actions,
+            "created_at": created_at,
+        }
+
+    async def recent_chat(self, limit: int = 20) -> list[dict[str, object]]:
+        """The newest `limit` messages, oldest first, for the LLM prompt (PLAN.md §9)."""
+        return await asyncio.to_thread(_chat_rows_unit, limit)
+
+    async def chat_history(self) -> list[dict[str, object]]:
+        """Every stored message, oldest first (GET /api/chat, PLAN.md §8)."""
+        return await asyncio.to_thread(_chat_rows_unit, None)
+
+    async def _run_watch(self, item: WatchCommand | dict[str, object]) -> dict[str, object]:
+        """One watchlist change under the held lock, as a PLAN.md §8 result."""
+        if isinstance(item, dict):
+            return item
+        try:
+            if item.action == "add":
+                await self._add_watch_locked(item.ticker)
+            else:
+                await self._remove_watch_locked(item.ticker)
+        except NotOnWatchlist as exc:
+            return _watch_result(item.ticker, item.action, str(exc))
+        except Exception:
+            log.exception("Chat action failed")
+            return _watch_result(item.ticker, item.action, "Internal error")
+        return _watch_result(item.ticker, item.action)
+
+    async def _run_trade(self, item: TradeCommand | dict[str, object]) -> dict[str, object]:
+        """One trade under the held lock, as a PLAN.md §8 result: price is the fill or null."""
+        if isinstance(item, dict):
+            return item
+        try:
+            result = await self._trade_locked(item.ticker, item.side, item.quantity)
+        except TradeRejected as exc:
+            return _failed_trade(item.ticker, item.side, float(item.quantity), str(exc))
+        except Exception:
+            log.exception("Chat action failed")
+            return _failed_trade(item.ticker, item.side, float(item.quantity), "Internal error")
+        return {
+            "ticker": result.ticker,
+            "side": result.side,
+            "quantity": float(result.quantity),
+            "price": float(result.price),
+            "status": "executed",
+            "error": None,
+        }
 
     def _entry(self, ticker: str) -> dict[str, object]:
         """One watchlist item: the cache entry's prices rounded like SSE, or all null."""

@@ -1,4 +1,4 @@
-"""FastAPI app: lifespan wiring of the database, market data and snapshot tasks (PLAN.md §6-7).
+"""FastAPI app: lifespan wiring of the database, market data, snapshots and chat (PLAN.md §6-9).
 
 Run with a single worker: the price cache and the data source live in this process.
     uv run uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 1
@@ -16,11 +16,14 @@ from pathlib import Path
 from fastapi import FastAPI
 
 from app.api import api_not_found, api_router
+from app.api.chat import router as chat_router
 from app.api.errors import install_error_handlers
 from app.api.headers import SecurityHeadersMiddleware
 from app.database import init_db
+from app.llm import create_llm_client
 from app.market import PriceCache, create_market_data_source
 from app.market.stream import router as stream_router
+from app.services.chat import ChatService
 from app.services.portfolio import Portfolio
 from app.services.pricing import priced_tickers
 from app.tasks import run_periodic
@@ -72,6 +75,7 @@ async def lifespan(app: FastAPI):
     app.state.market_source = source
     portfolio = Portfolio(cache, source)  # its lock belongs to the running loop
     app.state.portfolio = portfolio
+    app.state.chat_service = ChatService(portfolio, create_llm_client())  # PLAN.md §9
     tasks = [
         asyncio.create_task(
             run_periodic(portfolio.record_snapshot, SNAPSHOT_SECONDS, run_immediately=False),
@@ -104,6 +108,7 @@ def create_app(static_dir: Path | None = None) -> FastAPI:
     app.add_middleware(SecurityHeadersMiddleware)
     app.include_router(stream_router)
     app.include_router(api_router)
+    app.include_router(chat_router)  # not in api_router: see app/api/chat.py
     app.include_router(api_not_found)  # after every API route, so real routes win
 
     directory = static_dir if static_dir is not None else resolve_static_dir()
