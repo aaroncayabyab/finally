@@ -8,6 +8,7 @@
 import { ApiError } from "@/lib/api/client";
 import { deleteWatchlist, postReset, postTrade, postWatchlist } from "@/lib/api/endpoints";
 import type { Portfolio, TradeRequest, TradeResult, WatchlistEntry } from "@/lib/api/types";
+import { clearChat } from "@/lib/chat/chatStore";
 import { moveSelection, selectionAfterRemoval, selectionStore } from "@/lib/ui/selectionStore";
 import { normalizeTicker } from "@/lib/validation";
 
@@ -67,9 +68,12 @@ export async function removeTicker(ticker: string): Promise<ActionResult<null>> 
 /**
  * Restore the seeded account: the reset response replaces the portfolio (superseding any
  * refresh in flight), then watchlist and history are refetched. Live price series are kept.
+ * The server also deleted the chat history, so the chat is cleared too, and a reply still in
+ * flight is dropped by clearChat() (03-UI-SPEC "Reset interaction"). A failed reset clears nothing.
  */
 export async function resetAccount(): Promise<ActionResult<Portfolio>> {
   const result = await postReset();
+  clearChat();
   setPortfolio(result);
   await Promise.all([refreshWatchlist(), refreshHistory()]);
   return { result, changedTickers: [] };

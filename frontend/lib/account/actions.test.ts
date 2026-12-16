@@ -1,9 +1,11 @@
 // frontend/lib/account/actions.test.ts
-// Every mutation ends with a refetch of server state; nothing is applied locally (UI-08).
+// Every mutation ends with a refetch of server state; nothing is applied locally (UI-08). A
+// successful reset also clears the chat (03-UI-SPEC "Reset interaction").
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "@/lib/api/client";
 import type { Portfolio, TradeResult, WatchlistEntry } from "@/lib/api/types";
+import { _resetChatForTests, type ChatItem, chatStore } from "@/lib/chat/chatStore";
 import { marketStore } from "@/lib/market/marketStore";
 import { _resetSelectionForTests, selectionStore, selectTicker } from "@/lib/ui/selectionStore";
 import { mockApi } from "@/testing/mockApi";
@@ -327,6 +329,47 @@ describe("account actions", () => {
       expect(err.detail).toBe("boom");
       expect(accountStore.getState().portfolio.data).toEqual(PORTFOLIO);
       expect(routes(api.calls)).toEqual(["POST /api/portfolio/reset"]);
+    });
+
+    describe("chat", () => {
+      const CHAT_ITEM: ChatItem = {
+        id: 1,
+        message: { role: "user", content: "buy 1 AAPL", actions: null, created_at: FILL.executed_at },
+        status: "failed",
+        error: "The AI assistant couldn't respond.",
+        retryable: true,
+      };
+
+      beforeEach(() => {
+        _resetChatForTests();
+        chatStore.setState({ items: [CHAT_ITEM], history: "ready", pending: true });
+      });
+
+      it("clears the chat after the reset succeeds", async () => {
+        const { generation } = chatStore.getState();
+        let itemsAtReset: number | undefined;
+        mockApi({
+          "POST /api/portfolio/reset": () => {
+            itemsAtReset = chatStore.getState().items.length;
+            return { status: 200, body: FRESH };
+          },
+          "GET /api/watchlist": { status: 200, body: { tickers: [PYPL] } },
+          "GET /api/portfolio/history": { status: 200, body: HISTORY },
+        });
+        await resetAccount();
+        expect(itemsAtReset).toBe(1); // nothing is cleared before the server confirms
+        expect(chatStore.getState().items.length).toBe(0);
+        expect(chatStore.getState().items).toEqual([]);
+        expect(chatStore.getState().pending).toBe(false);
+        expect(chatStore.getState().generation).toBeGreaterThan(generation);
+      });
+
+      it("leaves the chat untouched when the reset fails", async () => {
+        const before = chatStore.getState();
+        mockApi({ "POST /api/portfolio/reset": { status: 500, body: { detail: "boom" } } });
+        await rejection(resetAccount());
+        expect(chatStore.getState()).toBe(before);
+      });
     });
   });
 });

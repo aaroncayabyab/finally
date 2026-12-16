@@ -50,6 +50,14 @@ const axisClock = new Intl.DateTimeFormat("en-US", {
 
 const axisDate = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" });
 
+const chatDateTime = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "numeric",
+  hourCycle: "h23",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+
 const DAY_MS = 86_400_000;
 
 function isMissing(v: number | null | undefined): v is null | undefined {
@@ -122,4 +130,20 @@ export function formatTime(ms: number | null | undefined): string {
 export function formatAxisTime(ms: number | null | undefined, spanMs: number): string {
   if (isMissing(ms)) return DASH;
   return spanMs < DAY_MS ? axisClock.format(ms) : axisDate.format(ms);
+}
+
+const sameLocalDay = (a: Date, b: Date): boolean =>
+  a.getFullYear() === b.getFullYear() &&
+  a.getMonth() === b.getMonth() &&
+  a.getDate() === b.getDate();
+
+/**
+ * Chat message time (03-UI-SPEC "Message list"): "14:32" for a message from the local day of
+ * `now`, otherwise "Dec 14, 09:05". `now` comes from the chat store, never from render.
+ */
+export function formatChatTime(iso: string, now: number): string {
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) return DASH;
+  const at = new Date(ms);
+  return sameLocalDay(at, new Date(now)) ? axisClock.format(at) : chatDateTime.format(at);
 }
