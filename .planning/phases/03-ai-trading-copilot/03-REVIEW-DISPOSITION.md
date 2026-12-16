@@ -3,6 +3,22 @@ phase: 03
 review: 03-REVIEW.md
 titles: json
 findings:
+  - id: WR-07
+    severity: warning
+    disposition: open
+    title: "With the history not loaded, a server clock more than 60 s behind the browser brings CR-01 back (stored turn offered for Retry)"
+  - id: WR-08
+    severity: warning
+    disposition: open
+    title: "A failed reconcile re-read still offers Retry when the history is not loaded, the state in which the re-read is most likely to fail"
+  - id: IN-08
+    severity: info
+    disposition: open
+    title: "With the history loaded, any same-text turn the page never held counts as this send, with no time bound"
+  - id: IN-09
+    severity: info
+    disposition: open
+    title: "`normalizeChatText` comment misstates where browser and server trimming disagree"
   - id: CR-01
     severity: critical
     disposition: open
@@ -63,30 +79,34 @@ findings:
     severity: info
     disposition: open
     title: "Impossible-state guard — `typeof window === \"undefined\"` in `isChatVisible`"
-open: 15
-total: 15
-recorded: 2026-12-16T02:27:34.738Z
+open: 19
+total: 19
+recorded: 2026-12-16T03:15:41.251Z
 ---
 
 # Phase 03: Code Review Disposition
 
 | Finding | Severity | Disposition | Source |
 |---------|----------|-------------|--------|
-| CR-01 | critical | open | - |
-| CR-02 | critical | open | - |
-| WR-01 | warning | open | - |
-| WR-02 | warning | open | - |
-| WR-03 | warning | open | - |
-| WR-04 | warning | open | - |
-| WR-05 | warning | open | - |
-| WR-06 | warning | open | - |
-| IN-01 | info | open | - |
-| IN-02 | info | open | - |
-| IN-03 | info | open | - |
-| IN-04 | info | open | - |
-| IN-05 | info | open | - |
-| IN-06 | info | open | - |
-| IN-07 | info | open | - |
+| WR-07 | warning | open | - |
+| WR-08 | warning | open | - |
+| IN-08 | info | open | - |
+| IN-09 | info | open | - |
+| CR-01 | critical | open | - (not in the current review) |
+| CR-02 | critical | open | - (not in the current review) |
+| WR-01 | warning | open | - (not in the current review) |
+| WR-02 | warning | open | - (not in the current review) |
+| WR-03 | warning | open | - (not in the current review) |
+| WR-04 | warning | open | - (not in the current review) |
+| WR-05 | warning | open | - (not in the current review) |
+| WR-06 | warning | open | - (not in the current review) |
+| IN-01 | info | open | - (not in the current review) |
+| IN-02 | info | open | - (not in the current review) |
+| IN-03 | info | open | - (not in the current review) |
+| IN-04 | info | open | - (not in the current review) |
+| IN-05 | info | open | - (not in the current review) |
+| IN-06 | info | open | - (not in the current review) |
+| IN-07 | info | open | - (not in the current review) |
 
 Dispositions: `open` (recorded, not yet triaged), `fixed`, `skipped`, `deferred`.
 Set `deferred` by hand and put the reason in the Source cell; both are preserved. A `|` in the reason is kept as prose and escaped on the next run.
