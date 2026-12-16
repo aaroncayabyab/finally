@@ -4,7 +4,61 @@ An AI-powered trading workstation that streams live market data, lets you trade 
 
 FinAlly is the capstone project for an agentic AI coding course. It is built entirely by coding agents that coordinate through the shared specification in [`planning/PLAN.md`](planning/PLAN.md).
 
-> **Status:** in planning. The specification is complete; the application code is being built in milestones (see [Build order](#build-order)).
+![FinAlly dashboard: watchlist with sparklines, live price chart, portfolio heatmap, P&L chart, positions table and the AI assistant](docs/images/dashboard.png)
+
+## Two builds, two branches
+
+`main` holds only the specification: [`planning/PLAN.md`](planning/PLAN.md) and the market data component that both builds share. The finished application was built twice from that spec, with two different agentic workflows. Each one lives on its own branch:
+
+| Branch | How it was built | What to look at |
+|---|---|---|
+| [`gsd`](../../tree/gsd) | **GSD (Git, Ship, Done)**: a phase-by-phase workflow of plan, execute and verify, with every step committed to git | The `.planning/` folder: roadmap, per-phase plans and summaries, UAT and the retrospective |
+| [`agent-teams`](../../tree/agent-teams) | **Claude Code agent teams**: a lead agent coordinating teammates that build the backend, frontend and tests in parallel | The application itself, delivered as one team build |
+
+To run either one, check out its branch and start the app. Both need [Docker](https://www.docker.com/).
+
+```bash
+git clone https://github.com/aaroncayabyab/finally.git
+cd finally
+```
+
+**GSD version**
+
+```bash
+git checkout gsd
+./scripts/start_mac.sh
+```
+
+**Agent-teams version**
+
+```bash
+git checkout agent-teams
+./scripts/start_mac.sh
+```
+
+On Windows, run `powershell -ExecutionPolicy Bypass -File .\scripts\start_windows.ps1` instead of `./scripts/start_mac.sh`. Then open <http://localhost:8000>.
+
+On first run the script copies `.env.example` to `.env`. Add your `OPENAI_API_KEY` there to enable the AI assistant; everything else works without it. To try the chat without a key, set `LLM_MOCK=true`.
+
+**Switching branches:** both builds use the same image name (`finally`) and the same `finally-data` volume. Stop the running app first, then add `--build` (`-Build` on Windows) so the image is rebuilt from the branch you just checked out:
+
+```bash
+./scripts/stop_mac.sh
+git checkout agent-teams
+./scripts/start_mac.sh --build
+```
+
+Your portfolio, watchlist and chat history live in the volume, so they carry over between the two builds. Use the **Reset** button in the app for a clean start.
+
+## Screenshots
+
+The dashboard at the top of this page shows the app after a few trades and two chat requests. Prices are from the built-in simulator, and the assistant ran in mock mode (`LLM_MOCK=true`).
+
+With the assistant hidden and NVDA selected, the main chart widens to show every price received since the page loaded:
+
+![FinAlly with NVDA selected and the assistant hidden](docs/images/chart.png)
+
+Screenshots taken from the `agent-teams` branch.
 
 ## Features
 
@@ -16,7 +70,7 @@ FinAlly is the capstone project for an agentic AI coding course. It is built ent
 
 ## Quick start
 
-Requires [Docker](https://www.docker.com/).
+These commands run from a checkout of the `gsd` or `agent-teams` branch (see [Two builds, two branches](#two-builds-two-branches)). `main` has no application code to run. Requires [Docker](https://www.docker.com/).
 
 ```bash
 # macOS / Linux
