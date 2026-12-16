@@ -12,13 +12,27 @@ from pydantic import ValidationError
 
 from app.api.schemas import TradeRequest, flatten_validation_errors
 from app.errors import ChatBusy
-from app.llm import LLMClient, LLMReply, build_messages
+from app.llm import LLMClient, LLMReply, LLMTrade, LLMWatchlistChange, build_messages
 from app.market import InvalidTickerError, normalize_ticker
 from app.services.portfolio import Portfolio, TradeCommand, WatchCommand
 
-__all__ = ["ChatService", "plan_actions"]
+__all__ = [
+    "MAX_TRADES_PER_REPLY",
+    "MAX_WATCHLIST_CHANGES_PER_REPLY",
+    "TRADE_CAP_ERROR",
+    "WATCHLIST_CAP_ERROR",
+    "ChatService",
+    "plan_actions",
+]
 
 log = logging.getLogger(__name__)
+
+# CHAT-08: per-reply limits, counted by position before validation. The system prompt
+# states them; the schema does not (no maxItems), so a longer list is never silently cut.
+MAX_TRADES_PER_REPLY = 10
+MAX_WATCHLIST_CHANGES_PER_REPLY = 10
+TRADE_CAP_ERROR = "Not executed: at most 10 trades per reply"
+WATCHLIST_CAP_ERROR = "Not executed: at most 10 watchlist changes per reply"
 
 _ECHO_LENGTH = 12  # how much of an invalid ticker a failed result repeats back
 
@@ -28,49 +42,64 @@ def _echo_ticker(raw: str) -> str:
     return raw.strip().upper()[:_ECHO_LENGTH]
 
 
+def _echo_quantity(quantity: float) -> float | None:
+    """Stored with allow_nan=False, so a non-finite echo becomes null."""
+    return quantity if math.isfinite(quantity) else None
+
+
+def _failed_watch(change: LLMWatchlistChange, error: str) -> dict[str, object]:
+    return {
+        "ticker": _echo_ticker(change.ticker),
+        "action": change.action,
+        "status": "failed",
+        "error": error,
+    }
+
+
+def _failed_trade(trade: LLMTrade, error: str) -> dict[str, object]:
+    return {
+        "ticker": _echo_ticker(trade.ticker),
+        "side": trade.side,
+        "quantity": _echo_quantity(trade.quantity),
+        "price": None,
+        "status": "failed",
+        "error": error,
+    }
+
+
 def plan_actions(
     reply: LLMReply,
 ) -> tuple[list[WatchCommand | dict[str, object]], list[TradeCommand | dict[str, object]]]:
     """Validate every action in the reply, in order, into a command or a failed result.
 
-    Each LLM trade goes through TradeRequest.model_validate, the rules a manual trade
+    Each list is capped first, by position (CHAT-08): items past the cap fail with the cap
+    error without being validated, and invalid items inside the cap still use a slot. Each
+    LLM trade then goes through TradeRequest.model_validate, the rules a manual trade
     meets (STATE.md D-3), and each watchlist ticker through normalize_ticker. A value that
     fails becomes a failed result with a readable error; the other actions still run.
     """
+    changes = reply.watchlist_changes
     watch: list[WatchCommand | dict[str, object]] = []
-    for change in reply.watchlist_changes:
+    for change in changes[:MAX_WATCHLIST_CHANGES_PER_REPLY]:
         try:
             watch.append(WatchCommand(normalize_ticker(change.ticker), change.action))
         except InvalidTickerError as exc:
-            watch.append(
-                {
-                    "ticker": _echo_ticker(change.ticker),
-                    "action": change.action,
-                    "status": "failed",
-                    "error": str(exc),
-                }
-            )
+            watch.append(_failed_watch(change, str(exc)))
+    watch += [
+        _failed_watch(c, WATCHLIST_CAP_ERROR) for c in changes[MAX_WATCHLIST_CHANGES_PER_REPLY:]
+    ]
 
     trades: list[TradeCommand | dict[str, object]] = []
-    for trade in reply.trades:
+    for trade in reply.trades[:MAX_TRADES_PER_REPLY]:
         try:
             req = TradeRequest.model_validate(
                 {"ticker": trade.ticker, "side": trade.side, "quantity": trade.quantity}
             )
         except ValidationError as exc:
-            trades.append(
-                {
-                    "ticker": _echo_ticker(trade.ticker),
-                    "side": trade.side,
-                    # Stored with allow_nan=False, so a non-finite echo becomes null.
-                    "quantity": trade.quantity if math.isfinite(trade.quantity) else None,
-                    "price": None,
-                    "status": "failed",
-                    "error": flatten_validation_errors(exc.errors()),
-                }
-            )
+            trades.append(_failed_trade(trade, flatten_validation_errors(exc.errors())))
             continue
         trades.append(TradeCommand(req.ticker, req.side, req.quantity_decimal))
+    trades += [_failed_trade(t, TRADE_CAP_ERROR) for t in reply.trades[MAX_TRADES_PER_REPLY:]]
     return watch, trades
 
 
