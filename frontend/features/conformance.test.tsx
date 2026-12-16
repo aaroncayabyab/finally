@@ -1,9 +1,10 @@
 // frontend/features/conformance.test.tsx
 // Phase-wide conformance sweep on the whole Workstation (UI-07, 02-UI-SPEC "Loading States",
 // "Copywriting Contract", "UI Considerations"): every panel's loading, error and empty state,
-// the in-flight buttons, the live regions (only the status pill, toasts, inline errors and the
-// polite chat log; never a streaming price, which would announce twice a second) and selection
-// sync across panels.
+// the in-flight buttons, the live regions (only the status pill, toasts, inline errors, the
+// polite chat log, the 503 compact bar and inline chat send errors; never a streaming price,
+// which would announce twice a second; 03-UI-SPEC "Amendments" item 3) and selection sync
+// across panels.
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -11,6 +12,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Workstation } from "@/features/Workstation";
 import { _resetAccountForTests } from "@/lib/account/accountStore";
 import type { Portfolio, Position } from "@/lib/api/types";
+import { _resetChatLayoutForTests } from "@/lib/chat/chatLayoutStore";
 import { _resetChatForTests } from "@/lib/chat/chatStore";
 import { marketStore } from "@/lib/market/marketStore";
 import { _resetPriceStreamForTests } from "@/lib/market/priceStream";
@@ -18,6 +20,7 @@ import { heatLayoutStore } from "@/lib/portfolio/heatmap";
 import { _resetSelectionForTests } from "@/lib/ui/selectionStore";
 import { _resetToastsForTests } from "@/lib/ui/toastStore";
 import { FakeEventSource } from "@/testing/fakeEventSource";
+import { desktop, stubMatchMedia } from "@/testing/media";
 import { type MockRoute, mockApi } from "@/testing/mockApi";
 
 const T0 = Date.parse("2026-12-15T15:30:00.000Z");
@@ -128,6 +131,71 @@ class SizedResizeObserver {
   disconnect(): void {}
 }
 
+const LIVE = '[aria-live], [role="status"], [role="alert"]';
+
+/** The live regions Phase 2 introduced, by test id (the reset dialog's alert has none). */
+const PHASE2_REGIONS = ["connection-status", "toast", "trade-message", "watchlist-add-error"];
+
+const CHAT_503 =
+  "AI chat is unavailable: add OPENAI_API_KEY to .env and restart FinAlly. " +
+  "Everything else works without it.";
+
+/** A buy that fills, a sell that fails, and a reset that fails: every Phase 2 announcement. */
+const ANNOUNCING_ROUTES: Record<string, MockRoute> = {
+  "POST /api/portfolio/trade": (body) =>
+    (body as { side: string }).side === "buy"
+      ? {
+          status: 200,
+          body: {
+            ticker: "AAPL",
+            side: "buy",
+            quantity: 1,
+            price: 192.5,
+            executed_at: "2026-12-15T15:30:00Z",
+            cash_balance: 1807.5,
+          },
+        }
+      : { status: 400, body: { detail: "Insufficient shares" } },
+  "POST /api/portfolio/reset": { status: 500, body: { detail: "boom" } },
+};
+
+/**
+ * Produce every Phase 2 announcement at once: a toast and three inline errors (trade, add
+ * ticker, reset). Returns the reset dialog's alert, which has no test id.
+ */
+async function announcePhase2(): Promise<HTMLElement> {
+  await userEvent.type(screen.getByTestId("trade-ticker"), "AAPL");
+  await userEvent.type(screen.getByTestId("trade-quantity"), "1");
+  await userEvent.click(screen.getByTestId("trade-buy"));
+  await screen.findByTestId("toast");
+  await userEvent.clear(screen.getByTestId("trade-quantity"));
+  await userEvent.type(screen.getByTestId("trade-quantity"), "999");
+  await userEvent.click(screen.getByTestId("trade-sell"));
+  await waitFor(() =>
+    expect(screen.getByTestId("trade-message")).toHaveTextContent("Insufficient shares"),
+  );
+  await userEvent.type(screen.getByTestId("watchlist-add-input"), "12");
+  await userEvent.click(screen.getByTestId("watchlist-add-submit"));
+  await screen.findByTestId("watchlist-add-error");
+  await userEvent.click(screen.getByTestId("reset-button"));
+  await userEvent.click(screen.getByTestId("reset-confirm"));
+  return within(screen.getByTestId("reset-dialog")).findByRole("alert");
+}
+
+/** Every live region in the document, named by test id ("reset-error" for the reset alert). */
+function liveRegionKinds(resetError: HTMLElement): string[] {
+  return Array.from(document.querySelectorAll<HTMLElement>(LIVE)).map((el) =>
+    el === resetError ? "reset-error" : (el.dataset.testid ?? el.outerHTML.slice(0, 80)),
+  );
+}
+
+/** Streaming prices are never inside a live region (they would announce twice a second). */
+function expectNoPriceAnnounced(): void {
+  const prices = document.querySelectorAll<HTMLElement>('[data-testid^="price-"]');
+  expect(prices.length).toBeGreaterThan(0);
+  for (const price of prices) expect(price.closest(LIVE)).toBeNull();
+}
+
 const panel = (testId: string) => screen.getByTestId(testId);
 const skeletonsIn = (el: HTMLElement) => el.querySelectorAll("[data-skeleton]").length;
 
@@ -140,6 +208,7 @@ describe("phase conformance", () => {
     _resetChatForTests();
     _resetSelectionForTests();
     _resetToastsForTests();
+    _resetChatLayoutForTests();
   });
 
   it("shows skeletons in every data panel and the header while loading, not the trade bar", () => {
@@ -281,67 +350,68 @@ describe("phase conformance", () => {
   });
 
   it("keeps aria-live to the status pill, toasts and inline errors, never a price", async () => {
-    server({
-      "POST /api/portfolio/trade": (body) =>
-        (body as { side: string }).side === "buy"
-          ? {
-              status: 200,
-              body: {
-                ticker: "AAPL",
-                side: "buy",
-                quantity: 1,
-                price: 192.5,
-                executed_at: "2026-12-15T15:30:00Z",
-                cash_balance: 1807.5,
-              },
-            }
-          : { status: 400, body: { detail: "Insufficient shares" } },
-      "POST /api/portfolio/reset": { status: 500, body: { detail: "boom" } },
-    });
+    server(ANNOUNCING_ROUTES);
     render(<Workstation />);
     stream();
     await screen.findByTestId("position-row-AAPL");
 
-    // Produce every kind of announcement at once: a toast and three inline errors.
-    await userEvent.type(screen.getByTestId("trade-ticker"), "AAPL");
-    await userEvent.type(screen.getByTestId("trade-quantity"), "1");
-    await userEvent.click(screen.getByTestId("trade-buy"));
-    await screen.findByTestId("toast");
-    await userEvent.clear(screen.getByTestId("trade-quantity"));
-    await userEvent.type(screen.getByTestId("trade-quantity"), "999");
-    await userEvent.click(screen.getByTestId("trade-sell"));
-    await waitFor(() =>
-      expect(screen.getByTestId("trade-message")).toHaveTextContent("Insufficient shares"),
-    );
-    await userEvent.type(screen.getByTestId("watchlist-add-input"), "12");
-    await userEvent.click(screen.getByTestId("watchlist-add-submit"));
-    await screen.findByTestId("watchlist-add-error");
-    await userEvent.click(screen.getByTestId("reset-button"));
-    await userEvent.click(screen.getByTestId("reset-confirm"));
-    const resetError = await within(screen.getByTestId("reset-dialog")).findByRole("alert");
+    const resetError = await announcePhase2();
 
-    const LIVE = '[aria-live], [role="status"], [role="alert"]';
-    const regions = Array.from(document.querySelectorAll<HTMLElement>(LIVE));
-    const allowed = new Set([
-      "connection-status",
-      "toast",
-      "trade-message",
-      "watchlist-add-error",
-      "chat-log",
-    ]);
-    const kinds = regions.map((el) =>
-      el === resetError ? "reset-error" : (el.dataset.testid ?? el.outerHTML.slice(0, 80)),
-    );
+    const allowed = new Set([...PHASE2_REGIONS, "chat-log"]);
+    const kinds = liveRegionKinds(resetError);
     for (const kind of kinds) {
       expect(allowed.has(kind) || kind === "reset-error", `unexpected live region: ${kind}`).toBe(
         true,
       );
     }
     expect(new Set(kinds)).toEqual(new Set([...allowed, "reset-error"]));
+    expectNoPriceAnnounced();
+  });
 
-    const prices = document.querySelectorAll<HTMLElement>('[data-testid^="price-"]');
-    expect(prices.length).toBeGreaterThan(0);
-    for (const price of prices) expect(price.closest(LIVE)).toBeNull();
+  it("adds only the chat log, a send error and the 503 bar on desktop after a 503", async () => {
+    stubMatchMedia(desktop);
+    server({
+      ...ANNOUNCING_ROUTES,
+      "GET /api/chat": {
+        status: 200,
+        body: {
+          messages: [
+            { role: "user", content: "hi", actions: null, created_at: "2026-12-15T15:00:00Z" },
+            {
+              role: "assistant",
+              content: "Hello.",
+              actions: { watchlist_changes: [], trades: [] },
+              created_at: "2026-12-15T15:00:01Z",
+            },
+          ],
+        },
+      },
+      "POST /api/chat": { status: 503, body: { detail: CHAT_503 } },
+    });
+    render(<Workstation />);
+    stream();
+    await screen.findByTestId("position-row-AAPL");
+
+    // The docked conversation with history gets a 503: the failed bubble and the compact bar.
+    await waitFor(() => expect(screen.getByTestId("chat-input")).toBeEnabled());
+    await userEvent.type(screen.getByTestId("chat-input"), "buy 1 AAPL");
+    await userEvent.click(screen.getByTestId("chat-send"));
+    await screen.findByTestId("chat-unavailable");
+    expect(screen.getByTestId("chat-error")).toHaveTextContent(CHAT_503);
+
+    const resetError = await announcePhase2();
+
+    const allowed = new Set([...PHASE2_REGIONS, "chat-log", "chat-error", "chat-unavailable"]);
+    const kinds = liveRegionKinds(resetError);
+    for (const kind of kinds) {
+      expect(allowed.has(kind) || kind === "reset-error", `unexpected live region: ${kind}`).toBe(
+        true,
+      );
+    }
+    expect(new Set(kinds)).toEqual(new Set([...allowed, "reset-error"]));
+    // The panel was visible, so the 503 added no toast: the one toast is the trade's.
+    expect(screen.getAllByTestId("toast")).toHaveLength(1);
+    expectNoPriceAnnounced();
   });
 
   it("syncs a selection from the positions table or the heatmap to every panel", async () => {

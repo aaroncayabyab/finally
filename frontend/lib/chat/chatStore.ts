@@ -5,7 +5,10 @@
 // notice", "Reset interaction"):
 // - One request is in flight at a time: a send claims `pending` synchronously before its first
 //   await, so a double submit sends nothing (RESEARCH Pitfall 11).
-// - A reply that executed an action refetches the account (PLAN.md §10).
+// - A reply that executed an action refetches the account (PLAN.md §10), then glows the affected
+//   tickers (03-UI-SPEC "AI did this highlight", CHATUI-05).
+// - A reply or failure that lands while the panel is hidden pushes one toast (03-UI-SPEC "Reply
+//   while the panel is hidden"). Glow and toast derive only from server action results (T-03-25).
 // - A 503 latches `unavailable` until reload; other HTTP errors fail the message with Retry.
 // - A network error or the 45 s client timeout re-reads the conversation before failing, so a turn
 //   the server already stored is never offered for a second send.
@@ -18,6 +21,9 @@ import { loadAll } from "@/lib/account/accountStore";
 import { ApiError, NETWORK_ERROR } from "@/lib/api/client";
 import { getChat, postChat } from "@/lib/api/endpoints";
 import type { ChatMessage } from "@/lib/api/types";
+import { isChatVisible } from "@/lib/chat/chatLayoutStore";
+import { highlightTickers } from "@/lib/ui/highlightStore";
+import { pushToast } from "@/lib/ui/toastStore";
 
 /** The client gives up on a reply after this long (the server's own LLM timeout is 30 s). */
 export const CHAT_TIMEOUT_MS = 45_000;
@@ -92,11 +98,49 @@ export async function loadChatHistory(): Promise<void> {
   }
 }
 
-const hasExecuted = (reply: ChatMessage): boolean =>
-  reply.actions !== null &&
-  [...reply.actions.watchlist_changes, ...reply.actions.trades].some(
-    (action) => action.status === "executed",
+/** Every action result of a reply, in execution order (watchlist changes, then trades). */
+const actionsOf = (reply: ChatMessage) =>
+  reply.actions === null ? [] : [...reply.actions.watchlist_changes, ...reply.actions.trades];
+
+/** The tickers of executed actions, de-duplicated, in reply order. Failed actions never glow. */
+const executedTickers = (reply: ChatMessage): string[] => [
+  ...new Set(actionsOf(reply).flatMap((a) => (a.status === "executed" ? [a.ticker] : []))),
+];
+
+/** "2 executed", "1 executed · 1 failed", "1 failed"; undefined when there were no actions. */
+function actionSummary(executed: number, failed: number): string | undefined {
+  const parts = [
+    ...(executed > 0 ? [`${executed} executed`] : []),
+    ...(failed > 0 ? [`${failed} failed`] : []),
+  ];
+  return parts.length > 0 ? parts.join(" · ") : undefined;
+}
+
+/**
+ * Finish a reply the store accepted: refetch the account when an action executed (unless the
+ * caller already did), glow the executed tickers once the new rows exist, and toast when the
+ * panel is hidden. A reset during the refetch (a newer generation) skips both.
+ */
+async function afterReply(
+  reply: ChatMessage,
+  generation: number,
+  refetched: boolean,
+): Promise<void> {
+  const tickers = executedTickers(reply);
+  if (tickers.length > 0) {
+    if (!refetched) await loadAll();
+    if (!isCurrent(generation)) return;
+    highlightTickers(tickers, "ai");
+  }
+  if (isChatVisible()) return;
+  const actions = actionsOf(reply);
+  const failed = actions.filter((a) => a.status === "failed").length;
+  pushToast(
+    failed > 0 ? "error" : "success",
+    "FinAlly replied",
+    actionSummary(actions.length - failed, failed),
   );
+}
 
 /** Sending is possible: no request in flight, history settled, and chat not latched off. */
 const canSend = (s: ChatState): boolean =>
@@ -132,16 +176,20 @@ async function reconcile(
       history: "ready",
       now: Date.now(),
     }));
+    // The account was re-read above, alongside the conversation.
+    await afterReply(messages[known + 1], generation, true);
     return;
   }
   fail(echo.id, timedOut ? TIMEOUT_COPY : NETWORK_ERROR, true);
 }
 
+/** Fail a send that is still current, and toast its error copy when the panel is hidden. */
 function fail(id: number, error: string, retryable: boolean): void {
   chatStore.setState((s) => ({
     items: s.items.map((it) => (it.id === id ? { ...it, status: "failed", error, retryable } : it)),
     now: Date.now(),
   }));
+  if (!isChatVisible()) pushToast("error", "FinAlly couldn't reply", error);
 }
 
 /**
@@ -201,7 +249,7 @@ async function submit(content: string, replacing?: number): Promise<void> {
     // A stale send must not touch `pending`: clearChat reset it, and a newer send may own it.
     if (isCurrent(generation)) chatStore.setState({ pending: false });
   }
-  if (hasExecuted(reply)) await loadAll();
+  await afterReply(reply, generation, false);
 }
 
 /**
