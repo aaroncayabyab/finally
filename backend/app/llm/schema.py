@@ -12,7 +12,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
-__all__ = ["LLMReply", "LLMTrade", "LLMWatchlistChange"]
+__all__ = ["LLMReply", "LLMTrade", "LLMWatchlistChange", "response_format"]
 
 
 class LLMTrade(BaseModel):
@@ -42,3 +42,20 @@ class LLMReply(BaseModel):
     message: str
     trades: list[LLMTrade]
     watchlist_changes: list[LLMWatchlistChange]
+
+
+def response_format() -> dict[str, object]:
+    """The strict structured-output request for the model, built from LLMReply (CHAT-02).
+
+    The schema the model is asked for and the class that parses its reply are one source of
+    truth, so they cannot drift apart. No maxItems: the per-reply caps are stated in the
+    system prompt and applied by the executor, so a longer list is never silently cut.
+    """
+    return {
+        "type": "json_schema",
+        "json_schema": {
+            "name": "finally_reply",
+            "strict": True,
+            "schema": LLMReply.model_json_schema(),
+        },
+    }
