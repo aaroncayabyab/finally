@@ -2,14 +2,15 @@
 // The page shell (02-UI-SPEC "Layout"): opens the live price stream, loads server state, keeps a
 // ticker selected and lays out every panel. From lg up it is a fixed-height app shell: a 64 px
 // header over a grid of watchlist | center column | chat slot, where the center column scrolls
-// internally. Below lg it is one scrolling column. The chat aside is reserved for Phase 3
-// (02-UI-SPEC "Phase 3 Reservations").
+// internally. Below lg it is one scrolling column. The chat aside holds the FinAlly AI panel
+// (PLAN.md §10; 03-UI-SPEC), whose conversation loads on mount, apart from the account.
 "use client";
 
 import { useEffect, useMemo } from "react";
 
 import { Toaster } from "@/components/Toaster";
 import { MainChart } from "@/features/chart/MainChart";
+import { ChatPanel } from "@/features/chat/ChatPanel";
 import { Header } from "@/features/header/Header";
 import { Heatmap } from "@/features/heatmap/Heatmap";
 import { PnlChart } from "@/features/pnl/PnlChart";
@@ -21,6 +22,7 @@ import {
   usePortfolioResource,
   useWatchlistResource,
 } from "@/lib/account/accountStore";
+import { loadChatHistory } from "@/lib/chat/chatStore";
 import { connectPrices } from "@/lib/market/priceStream";
 import { reconcileSelection } from "@/lib/ui/selectionStore";
 
@@ -57,12 +59,17 @@ export function Workstation() {
     void loadAll();
   }, []);
 
+  // Its own effect, so a chat history failure never holds back the other panels.
+  useEffect(() => {
+    void loadChatHistory();
+  }, []);
+
   return (
     <div className="lg:flex lg:h-dvh lg:flex-col">
       <SelectionSync />
       <Header />
-      {/* No column gap: CSS grid would put a gutter beside the empty chat track too. The 16 px
-          horizontal gutter is the center column's left padding instead (Phase 3 pads the chat). */}
+      {/* No column gap: the 16 px horizontal gutters are the center column's and the chat
+          aside's left padding instead. */}
       <main className="grid grid-cols-1 gap-y-4 p-4 lg:min-h-0 lg:flex-1 lg:grid-cols-[272px_minmax(0,1fr)_auto] lg:grid-rows-[minmax(0,1fr)] xl:grid-cols-[304px_minmax(0,1fr)_auto]">
         <div className="grid max-h-[320px] min-w-0 grid-rows-[minmax(0,1fr)] lg:max-h-none lg:min-h-0">
           <WatchlistPanel />
@@ -87,13 +94,16 @@ export function Workstation() {
             </div>
           </div>
         </div>
-        {/* Empty until Phase 3: `empty:hidden` also keeps it from adding a row gap below lg. */}
+        {/* Below lg the panel is a fixed-height block at the end of the column; from lg up it
+            fills the grid row. */}
         <aside
           data-slot="chat"
           data-testid="chat-slot"
           aria-label="AI assistant"
-          className="empty:hidden"
-        />
+          className="h-[480px] lg:h-auto lg:min-h-0 lg:pl-4"
+        >
+          <ChatPanel />
+        </aside>
       </main>
     </div>
   );

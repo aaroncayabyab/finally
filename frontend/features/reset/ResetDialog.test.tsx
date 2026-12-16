@@ -9,6 +9,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Workstation } from "@/features/Workstation";
 import { _resetAccountForTests, refreshPortfolio } from "@/lib/account/accountStore";
 import type { Portfolio } from "@/lib/api/types";
+import { _resetChatForTests } from "@/lib/chat/chatStore";
 import { marketStore } from "@/lib/market/marketStore";
 import { _resetPriceStreamForTests } from "@/lib/market/priceStream";
 import { _resetSelectionForTests, selectionStore } from "@/lib/ui/selectionStore";
@@ -73,6 +74,7 @@ function server(resetRoute: MockResponse = { status: 200, body: FRESH }) {
             ],
       },
     }),
+    "GET /api/chat": { status: 200, body: { messages: [] } },
     [RESET]: () => {
       if (resetRoute.status < 300) isReset = true;
       return resetRoute;
@@ -160,6 +162,7 @@ describe("ResetDialog", () => {
     _resetPriceStreamForTests();
     marketStore.setState(marketStore.getInitialState(), true);
     _resetAccountForTests();
+    _resetChatForTests();
     _resetSelectionForTests();
     _resetToastsForTests();
   });

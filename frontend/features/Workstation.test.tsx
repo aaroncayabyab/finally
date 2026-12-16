@@ -1,12 +1,13 @@
 // frontend/features/Workstation.test.tsx
 // Tracer: fetch + EventSource through the account and market stores to rendered rows, plus the
-// shell: panel frames, the live connection pill, default selection and the empty chat slot.
+// shell: panel frames, the live connection pill, default selection and the chat slot.
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { Workstation } from "@/features/Workstation";
 import { _resetAccountForTests } from "@/lib/account/accountStore";
+import { _resetChatForTests } from "@/lib/chat/chatStore";
 import { marketStore } from "@/lib/market/marketStore";
 import { _resetPriceStreamForTests } from "@/lib/market/priceStream";
 import { _resetSelectionForTests, selectionStore } from "@/lib/ui/selectionStore";
@@ -40,6 +41,7 @@ function mockDefaultApi() {
       body: { cash_balance: 10000, total_value: 10000, unrealized_pnl: 0, positions: [] },
     },
     "GET /api/portfolio/history": { status: 200, body: { snapshots: [] } },
+    "GET /api/chat": { status: 200, body: { messages: [] } },
   });
 }
 
@@ -48,6 +50,7 @@ describe("Workstation", () => {
     _resetPriceStreamForTests();
     marketStore.setState(marketStore.getInitialState(), true);
     _resetAccountForTests();
+    _resetChatForTests();
     _resetSelectionForTests();
   });
 
@@ -82,6 +85,7 @@ describe("Workstation", () => {
     expect(screen.getByTestId("price-NVDA")).toHaveTextContent("$501.00");
     expect(screen.getByTestId("chat-slot")).toBeInTheDocument();
     expect(api.calls.map((c) => `${c.method} ${c.path}`).sort()).toEqual([
+      "GET /api/chat",
       "GET /api/portfolio",
       "GET /api/portfolio/history",
       "GET /api/watchlist",
@@ -187,6 +191,7 @@ describe("Workstation", () => {
         body: { cash_balance: 10000, total_value: 10000, unrealized_pnl: 0, positions: [] },
       },
       "GET /api/portfolio/history": { status: 200, body: { snapshots: [] } },
+    "GET /api/chat": { status: 200, body: { messages: [] } },
       "DELETE /api/watchlist/NVDA": { status: 204 },
     });
     const user = userEvent.setup();
@@ -206,13 +211,13 @@ describe("Workstation", () => {
     );
   });
 
-  it("keeps the Phase 3 chat slot empty", async () => {
+  it("mounts the chat panel in the chat slot", async () => {
     mockDefaultApi();
     render(<Workstation />);
     await screen.findByTestId("watchlist-row-NVDA");
 
     const slot = screen.getByTestId("chat-slot");
     expect(slot).toHaveAttribute("data-slot", "chat");
-    expect(slot).toBeEmptyDOMElement();
+    expect(within(slot).getByTestId("chat-panel")).toBeInTheDocument();
   });
 });

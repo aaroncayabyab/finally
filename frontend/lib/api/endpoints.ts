@@ -1,7 +1,8 @@
 // frontend/lib/api/endpoints.ts
-// One function per REST route (PLAN.md §8; backend/app/api/portfolio.py, watchlist.py).
+// One function per REST route (PLAN.md §8; backend/app/api/portfolio.py, watchlist.py, chat.py).
 import { ApiError, apiFetch, NETWORK_ERROR } from "./client";
 import type {
+  ChatMessage,
   Portfolio,
   Snapshot,
   TradeRequest,
@@ -47,4 +48,17 @@ export async function deleteWatchlist(ticker: string): Promise<void> {
 
 export async function postReset(): Promise<Portfolio> {
   return required(await apiFetch<Portfolio>("/api/portfolio/reset", { method: "POST" }));
+}
+
+/** The stored conversation, oldest first (PLAN.md §8 GET /api/chat). */
+export async function getChat(): Promise<ChatMessage[]> {
+  return required(await apiFetch<{ messages: ChatMessage[] }>("/api/chat")).messages;
+}
+
+/**
+ * Send one chat message and return the assistant's reply with its action results.
+ * Errors arrive as ApiError: 503 without a key, 502/504 for a failed or slow model, 409 busy.
+ */
+export async function postChat(message: string, signal?: AbortSignal): Promise<ChatMessage> {
+  return required(await apiFetch<ChatMessage>("/api/chat", { ...json({ message }), signal }));
 }
