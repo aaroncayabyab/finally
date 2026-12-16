@@ -1,6 +1,14 @@
-import pytest
+import os
 
-import app.database as database
+# Set before anything can import litellm (RESEARCH Pitfalls 5 and 7): PRODUCTION mode stops
+# `import litellm` from loading the repo .env (which holds a real OPENAI_API_KEY) into this
+# process, and the local cost map stops a remote fetch at import.
+os.environ.setdefault("LITELLM_MODE", "PRODUCTION")
+os.environ.setdefault("LITELLM_LOCAL_MODEL_COST_MAP", "True")
+
+import pytest  # noqa: E402
+
+import app.database as database  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
