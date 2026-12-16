@@ -10,8 +10,10 @@
 // - A reply or failure that lands while the panel is hidden pushes one toast (03-UI-SPEC "Reply
 //   while the panel is hidden"). Glow and toast derive only from server action results (T-03-25).
 // - A 503 latches `unavailable` until reload; other HTTP errors fail the message with Retry.
-// - A network error or the 45 s client timeout re-reads the conversation before failing, so a turn
-//   the server already stored is never offered for a second send.
+// - A network error or the 45 s client timeout re-reads the conversation before failing, and looks
+//   for the turn in the fresh server rows by its text and server time, never by a browser-side
+//   count, so a turn the server already stored is never offered for a second send, whether the
+//   history was loaded, never loaded or failed to load (CR-01).
 // - `clearChat` bumps `generation`; every result from an older generation is dropped (Pitfall 13).
 // The clock (`now`) is captured by these actions, never read during render.
 import { useStore } from "zustand";
@@ -147,14 +149,68 @@ const canSend = (s: ChatState): boolean =>
   !s.pending && s.history !== "loading" && s.unavailable === null;
 
 /**
- * After a network error or timeout, decide from the server whether the turn was stored. `known`
- * is how many server rows the store held at send time; the turn is stored when the row at that
- * index is a user row with the same text and the next row is an assistant row.
+ * How far before the send a stored turn's server `created_at` may be and still count as this
+ * send. It applies only when the history was not loaded at send time (idle or error), where the
+ * page cannot tell its own turn from older ones any other way. It absorbs clock drift between the
+ * browser and the server on the same host (PLAN.md §11 publishes on 127.0.0.1 only) and the
+ * server's one-second `created_at` resolution. Widening it can only report a lost turn as stored,
+ * never offer a stored turn for Retry, so any error falls on the safe side (T-03-19).
  */
-function storedTurn(messages: ChatMessage[], known: number, content: string): boolean {
-  const asked = messages[known];
-  const answered = messages[known + 1];
-  return asked?.role === "user" && asked.content === content && answered?.role === "assistant";
+export const STORED_TURN_WINDOW_MS = 60_000;
+
+/**
+ * What the store knew when a send started, captured before its first update. A history reload
+ * that lands while the send is pending must not change which rows count as already known.
+ */
+type SentTurn = {
+  content: string;
+  /** Date.now() at send time. */
+  sentAt: number;
+  /** The history was loaded at send time, so every older stored turn is in `held`. */
+  historyReady: boolean;
+  /** The user rows the page held as sent; each carries the server's `created_at`. */
+  held: ChatMessage[];
+};
+
+/**
+ * Trim the way both ends do. The browser's `trim` and the server's pydantic strip agree on `\s`
+ * except NEL (U+0085), which the server strips and the browser keeps (IN-01), so it is added here.
+ */
+const normalizeChatText = (text: string): string =>
+  text.replace(/^[\s\u0085]+|[\s\u0085]+$/g, "");
+
+/**
+ * After a network error or timeout, find the turn in the fresh server rows, with no browser-side
+ * index: a user row with the same normalized text, followed by an assistant row. A pair the page
+ * already held as sent when the send started (same text and server `created_at`) is an earlier
+ * turn and never counts. When the history was not loaded at send time, a pair must also be stored
+ * no earlier than STORED_TURN_WINDOW_MS before the send. Returns the stored assistant row of the
+ * last such pair, or null when the turn was not stored.
+ */
+function storedReply(messages: ChatMessage[], turn: SentTurn): ChatMessage | null {
+  const content = normalizeChatText(turn.content);
+  const known = new Map<string, number>();
+  for (const m of turn.held) {
+    if (normalizeChatText(m.content) === content) {
+      known.set(m.created_at, (known.get(m.created_at) ?? 0) + 1);
+    }
+  }
+  const earliest = turn.sentAt - STORED_TURN_WINDOW_MS;
+  let reply: ChatMessage | null = null;
+  for (let i = 0; i < messages.length - 1; i++) {
+    const asked = messages[i];
+    const answered = messages[i + 1];
+    if (asked.role !== "user" || answered.role !== "assistant") continue;
+    if (normalizeChatText(asked.content) !== content) continue;
+    const seen = known.get(asked.created_at) ?? 0;
+    if (seen > 0) {
+      known.set(asked.created_at, seen - 1);
+      continue;
+    }
+    // Written so that an unparseable created_at (NaN) counts as inside the window.
+    if (turn.historyReady || !(Date.parse(asked.created_at) < earliest)) reply = answered;
+  }
+  return reply;
 }
 
 /**
@@ -164,20 +220,21 @@ function storedTurn(messages: ChatMessage[], known: number, content: string): bo
  */
 async function reconcile(
   echo: ChatItem,
-  known: number,
+  turn: SentTurn,
   timedOut: boolean,
   generation: number,
 ): Promise<void> {
   const [messages] = await Promise.all([getChat().catch(() => null), loadAll()]);
   if (!isCurrent(generation)) return;
-  if (messages !== null && storedTurn(messages, known, echo.message.content)) {
+  const reply = messages === null ? null : storedReply(messages, turn);
+  if (messages !== null && reply !== null) {
     chatStore.setState((s) => ({
       items: [...messages.map((m) => item(m, "sent")), ...localItems(s.items, echo.id)],
       history: "ready",
       now: Date.now(),
     }));
     // The account was re-read above, alongside the conversation.
-    await afterReply(messages[known + 1], generation, true);
+    await afterReply(reply, generation, true);
     return;
   }
   fail(echo.id, timedOut ? TIMEOUT_COPY : NETWORK_ERROR, true);
@@ -199,8 +256,15 @@ function fail(id: number, error: string, retryable: boolean): void {
 async function submit(content: string, replacing?: number): Promise<void> {
   const state = chatStore.getState();
   const { generation } = state;
-  const known = state.items.filter((it) => it.status === "sent").length;
   const now = Date.now();
+  const turn: SentTurn = {
+    content,
+    sentAt: now,
+    historyReady: state.history === "ready",
+    held: state.items
+      .filter((it) => it.status === "sent" && it.message.role === "user")
+      .map((it) => it.message),
+  };
   const echo = item(
     { role: "user", content, actions: null, created_at: new Date(now).toISOString() },
     "pending",
@@ -220,7 +284,7 @@ async function submit(content: string, replacing?: number): Promise<void> {
       if (!isCurrent(generation)) return;
       const status = err instanceof ApiError ? err.status : 0;
       if (status === 0) {
-        await reconcile(echo, known, timeout.aborted, generation);
+        await reconcile(echo, turn, timeout.aborted, generation);
         return;
       }
       const detail = err instanceof ApiError ? err.detail : NETWORK_ERROR;
