@@ -155,7 +155,7 @@ Plans:
   3. Without an OpenAI key in `.env`, the containerized app works fully except chat, which shows its 503 notice. The image contains no `.env`, `node_modules` or local database
   4. The Playwright suite in `test/` passes against a fresh container (no volume, `LLM_MOCK=true`, simulator). It covers fresh start, add and remove ticker, buy, sell, heatmap and P&L chart, mocked chat with an inline trade, an inline failure and history after refresh, reset, and SSE reconnection
   5. Backend pytest and frontend Vitest cover every PLAN.md §12 unit scenario, and all suites pass with clean backend lint
-**Plans:** 4/5 plans executed
+**Plans:** 5/5 plans executed
 
 Plans:
 **Wave 1**
@@ -169,7 +169,7 @@ Plans:
 - [x] 04-04-PLAN.md — E2E scenarios: watchlist add/remove, buy, sell, heatmap and P&L chart, mocked chat with inline trade, failure and history after reload, reset, SSE reconnection (held route and real restart), no-key container
 
 **Wave 4** *(blocked on Wave 3 completion)*
-- [ ] 04-05-PLAN.md — Opt-in packaging suite (image audit, persistence across rebuild, real scripts, compose parity) and the final gate across every suite (TEST-04), with end-of-phase human checks
+- [x] 04-05-PLAN.md — Opt-in packaging suite (image audit, persistence across rebuild, real scripts, compose parity) and the final gate across every suite (TEST-04), with end-of-phase human checks
 **Notes**:
   - Unit tests are written in each earlier phase alongside the code. TEST-01 and TEST-02 here are the completeness audit against PLAN.md §12 and fill any gaps.
   - Spike: an SSE disconnect that really drops the stream in Chromium (`setOffline` may not; fallbacks are `docker restart` or a test hook).
@@ -186,4 +186,4 @@ Phases execute in numeric order: 1 → 2 → 3 → 4
 | 1. Backend Trading API | 8/8 | Complete    | 2026-12-15 |
 | 2. Trading Workstation UI | 14/14 | Complete    | 2026-12-15 |
 | 3. AI Trading Copilot | 10/10 | Complete    | 2026-12-16 |
-| 4. Packaging & E2E Verification | 4/5 | In Progress | - |
+| 4. Packaging & E2E Verification | 5/5 | In Progress | - |

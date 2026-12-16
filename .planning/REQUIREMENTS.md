@@ -96,18 +96,18 @@
 
 ### Packaging
 
-- [ ] **PKG-01**: A multi-stage Dockerfile (Node 26 slim → Python 3.12 slim with uv) builds the frontend export and the backend into one image, serving everything on port 8000 with a single uvicorn worker; a `.dockerignore` keeps `.env`, `node_modules` and the local db out of the image
-- [ ] **PKG-02**: The database persists in the named volume `finally-data` mounted at `/app/db`, surviving container stop, removal and rebuild
-- [ ] **PKG-03**: `scripts/start_mac.sh` and `scripts/stop_mac.sh` (macOS/Linux) and `scripts/start_windows.ps1` and `scripts/stop_windows.ps1` (Windows) build if needed (or with `--build`), copy `.env.example` to `.env` if missing, run with the volume, the `127.0.0.1:8000` mapping and `--env-file .env`, print the URL, stop without removing the volume, and are idempotent
-- [ ] **PKG-04**: `docker-compose.yml` uses the same volume (explicit `name: finally-data`), the `127.0.0.1` port mapping and the `.env` file
+- [x] **PKG-01**: A multi-stage Dockerfile (Node 26 slim → Python 3.12 slim with uv) builds the frontend export and the backend into one image, serving everything on port 8000 with a single uvicorn worker; a `.dockerignore` keeps `.env`, `node_modules` and the local db out of the image
+- [x] **PKG-02**: The database persists in the named volume `finally-data` mounted at `/app/db`, surviving container stop, removal and rebuild
+- [x] **PKG-03**: `scripts/start_mac.sh` and `scripts/stop_mac.sh` (macOS/Linux) and `scripts/start_windows.ps1` and `scripts/stop_windows.ps1` (Windows) build if needed (or with `--build`), copy `.env.example` to `.env` if missing, run with the volume, the `127.0.0.1:8000` mapping and `--env-file .env`, print the URL, stop without removing the volume, and are idempotent
+- [x] **PKG-04**: `docker-compose.yml` uses the same volume (explicit `name: finally-data`), the `127.0.0.1` port mapping and the `.env` file
 - [x] **PKG-05**: `.env.example` is committed with `OPENAI_API_KEY`, `MASSIVE_API_KEY` and `LLM_MOCK`; without an OpenAI key, everything except chat works
 
 ### Testing
 
 - [x] **TEST-01**: Backend pytest covers PLAN.md §12: market data, trade execution and P&L (including selling more than held, insufficient cash and selling at a loss), concurrency of overlapping trades, snapshot cleanup tiers and idempotence, history downsampling, LLM parsing (valid and malformed), the chat execution flow, and every route's status codes and response shapes
 - [x] **TEST-02**: Frontend unit tests (Vitest + React Testing Library) cover component rendering with mock data, flash triggering rules, watchlist add/remove, portfolio calculations, and chat rendering, receipts and loading state
-- [ ] **TEST-03**: A Playwright suite in `test/` runs from the host against the container (no volume, `LLM_MOCK=true`, simulator) and covers: fresh start, add/remove ticker, buy, sell, heatmap and P&L chart rendering, mocked chat with an inline trade and an inline failure plus history after refresh, reset, and SSE reconnection
-- [ ] **TEST-04**: All test suites pass, and the backend lint is clean, before the milestone is complete
+- [x] **TEST-03**: A Playwright suite in `test/` runs from the host against the container (no volume, `LLM_MOCK=true`, simulator) and covers: fresh start, add/remove ticker, buy, sell, heatmap and P&L chart rendering, mocked chat with an inline trade and an inline failure plus history after refresh, reset, and SSE reconnection
+- [x] **TEST-04**: All test suites pass, and the backend lint is clean, before the milestone is complete
 
 ## v2 Requirements
 
@@ -212,15 +212,15 @@ Which phases cover which requirements. Updated during roadmap creation.
 | CHATUI-03 | Phase 3 | Complete |
 | CHATUI-04 | Phase 3 | Complete |
 | CHATUI-05 | Phase 3 | Complete |
-| PKG-01 | Phase 4 | Pending |
-| PKG-02 | Phase 4 | Pending |
-| PKG-03 | Phase 4 | Pending |
-| PKG-04 | Phase 4 | Pending |
+| PKG-01 | Phase 4 | Complete |
+| PKG-02 | Phase 4 | Complete |
+| PKG-03 | Phase 4 | Complete |
+| PKG-04 | Phase 4 | Complete |
 | PKG-05 | Phase 4 | Complete |
 | TEST-01 | Phase 4 | Complete |
 | TEST-02 | Phase 4 | Complete |
-| TEST-03 | Phase 4 | Pending |
-| TEST-04 | Phase 4 | Pending |
+| TEST-03 | Phase 4 | Complete |
+| TEST-04 | Phase 4 | Complete |
 
 **Coverage:**
 - v1 requirements: 66 total
