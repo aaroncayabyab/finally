@@ -54,6 +54,9 @@ async def price_events(
     version is built once and shared by every stream (`current_event`). When
     nothing changes for `keepalive` seconds, an SSE comment keeps proxies from
     closing the idle connection; EventSource ignores it.
+
+    `is_disconnected` is the loop's stop check: the route passes one that is also true
+    once the server is shutting down, so open streams end and uvicorn can stop at once.
     """
     loop = asyncio.get_running_loop()
     yield f"retry: {RETRY_MS}\n\n"  # browser reconnect delay
@@ -73,8 +76,16 @@ async def price_events(
 @router.get("/api/stream/prices")
 async def stream_prices(request: Request) -> StreamingResponse:
     cache: PriceCache = request.app.state.price_cache
+    # A threading.Event set by the lifespan's signal handler (app.main.chain_shutdown_signals)
+    shutting_down = getattr(request.app.state, "shutting_down", None)
+
+    async def should_stop() -> bool:
+        if shutting_down is not None and shutting_down.is_set():
+            return True
+        return await request.is_disconnected()
+
     return StreamingResponse(
-        price_events(cache, request.is_disconnected),
+        price_events(cache, should_stop),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
