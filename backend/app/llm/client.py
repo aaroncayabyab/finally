@@ -1,9 +1,9 @@
 # backend/app/llm/client.py
 """The LLM client seam: one protocol, chosen once at startup (PLAN.md §5, §9).
 
-Order: LLM_MOCK=true gives the mock; otherwise chat is unavailable and every request gets
-503. The real model client is added between the two in a later plan. The key, the messages
-and the user's text are never logged.
+Order: LLM_MOCK=true gives the mock; otherwise a non-blank OPENAI_API_KEY gives the real
+model through LiteLLM; otherwise chat is unavailable and every request gets 503. The key,
+the messages and the user's text are never logged.
 """
 
 import logging
@@ -11,6 +11,7 @@ import os
 from typing import Protocol
 
 from app.errors import UNAVAILABLE_DETAIL, LLMUnavailable
+from app.llm.litellm_client import MODEL, LiteLLMClient
 from app.llm.mock import MockLLMClient
 from app.llm.schema import LLMReply
 
@@ -46,5 +47,10 @@ def create_llm_client() -> LLMClient:
     if os.environ.get("LLM_MOCK", "").strip().lower() == "true":
         log.info("Chat LLM: mock responses (LLM_MOCK=true)")
         return MockLLMClient()
+    api_key = os.environ.get("OPENAI_API_KEY", "").strip()
+    if api_key:
+        # Constructing the client imports litellm; mock and no-key startups never do.
+        log.info("Chat LLM: %s via LiteLLM", MODEL)
+        return LiteLLMClient(api_key)
     log.info("Chat LLM: unavailable (no OPENAI_API_KEY)")
     return UnavailableLLMClient()
