@@ -1,0 +1,106 @@
+# backend/app/services/chat.py
+"""The chat flow: ask the model, validate its actions, execute and store the turn (PLAN.md §9).
+
+The LLM call holds no lock. Only Portfolio.apply_chat_turn takes the portfolio lock, after
+a parsed reply exists, so a failed, malformed or timed-out call executes and stores nothing.
+"""
+
+import logging
+import math
+
+from pydantic import ValidationError
+
+from app.api.schemas import TradeRequest, flatten_validation_errors
+from app.errors import ChatBusy
+from app.llm import LLMClient, LLMReply
+from app.market import InvalidTickerError, normalize_ticker
+from app.services.portfolio import Portfolio, TradeCommand, WatchCommand
+
+__all__ = ["ChatService", "plan_actions"]
+
+log = logging.getLogger(__name__)
+
+_ECHO_LENGTH = 12  # how much of an invalid ticker a failed result repeats back
+
+
+def _echo_ticker(raw: str) -> str:
+    """The raw ticker as the model wrote it, stripped, uppercased and cut short."""
+    return raw.strip().upper()[:_ECHO_LENGTH]
+
+
+def plan_actions(
+    reply: LLMReply,
+) -> tuple[list[WatchCommand | dict[str, object]], list[TradeCommand | dict[str, object]]]:
+    """Validate every action in the reply, in order, into a command or a failed result.
+
+    Each LLM trade goes through TradeRequest.model_validate, the rules a manual trade
+    meets (STATE.md D-3), and each watchlist ticker through normalize_ticker. A value that
+    fails becomes a failed result with a readable error; the other actions still run.
+    """
+    watch: list[WatchCommand | dict[str, object]] = []
+    for change in reply.watchlist_changes:
+        try:
+            watch.append(WatchCommand(normalize_ticker(change.ticker), change.action))
+        except InvalidTickerError as exc:
+            watch.append(
+                {
+                    "ticker": _echo_ticker(change.ticker),
+                    "action": change.action,
+                    "status": "failed",
+                    "error": str(exc),
+                }
+            )
+
+    trades: list[TradeCommand | dict[str, object]] = []
+    for trade in reply.trades:
+        try:
+            req = TradeRequest.model_validate(
+                {"ticker": trade.ticker, "side": trade.side, "quantity": trade.quantity}
+            )
+        except ValidationError as exc:
+            trades.append(
+                {
+                    "ticker": _echo_ticker(trade.ticker),
+                    "side": trade.side,
+                    # Stored with allow_nan=False, so a non-finite echo becomes null.
+                    "quantity": trade.quantity if math.isfinite(trade.quantity) else None,
+                    "price": None,
+                    "status": "failed",
+                    "error": flatten_validation_errors(exc.errors()),
+                }
+            )
+            continue
+        trades.append(TradeCommand(req.ticker, req.side, req.quantity_decimal))
+    return watch, trades
+
+
+class ChatService:
+    """One chat turn at a time: a second message while one is in flight is rejected (CHAT-09)."""
+
+    def __init__(self, portfolio: Portfolio, client: LLMClient) -> None:
+        self._portfolio = portfolio
+        self._client = client
+        # One event loop: the check and the set below have no await between them.
+        self._busy = False
+
+    async def send(self, text: str) -> dict[str, object]:
+        """Answer one user message and return the stored assistant message (PLAN.md §8).
+
+        Raises ChatBusy (409) while another message is in flight, LLMUnavailable (503)
+        without a usable client, and LLMFailed (502) or LLMTimeout (504) from the call. In
+        every error case nothing is executed or stored.
+        """
+        if self._busy:
+            raise ChatBusy()
+        self._busy = True
+        try:
+            self._client.ensure_available()
+            reply = await self._client.complete([{"role": "user", "content": text}])
+            watch, trades = plan_actions(reply)
+            return await self._portfolio.apply_chat_turn(text, reply.message, watch, trades)
+        finally:
+            self._busy = False
+
+    async def history(self) -> list[dict[str, object]]:
+        """Every stored message, oldest first (GET /api/chat)."""
+        return await self._portfolio.chat_history()

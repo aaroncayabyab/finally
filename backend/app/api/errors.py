@@ -15,29 +15,23 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.api.headers import SECURITY_HEADERS
-from app.errors import NotOnWatchlist, TradeRejected
+from app.api.schemas import flatten_validation_errors
+from app.errors import (
+    ChatBusy,
+    LLMFailed,
+    LLMTimeout,
+    LLMUnavailable,
+    NotOnWatchlist,
+    TradeRejected,
+)
 from app.market import InvalidTickerError
 
 log = logging.getLogger(__name__)
 
-_LOCATIONS = ("body", "query", "path")
-
 
 def _flatten(exc: RequestValidationError) -> str:
     """Join every validation error as "field: message" with "; ", in field order."""
-    parts = []
-    for err in exc.errors():
-        field = ".".join(
-            str(p) for p in err["loc"] if p not in _LOCATIONS and not isinstance(p, int)
-        )
-        if err["type"] == "json_invalid":
-            message = "Request body is not valid JSON"
-        elif err["type"] == "missing" and not field:
-            message = "Request body is required"
-        else:
-            message = str(err["msg"]).removeprefix("Value error, ")
-        parts.append(f"{field}: {message}" if field else message)
-    return "; ".join(parts)
+    return flatten_validation_errors(exc.errors())
 
 
 def _detail(status: int, message: str, headers: Mapping[str, str] | None = None) -> JSONResponse:
@@ -67,6 +61,23 @@ def install_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(NotOnWatchlist)
     async def _not_on_watchlist(_: Request, exc: NotOnWatchlist) -> JSONResponse:
         return _detail(404, str(exc))
+
+    # Chat errors carry fixed details (app/errors.py); library text never reaches a client.
+    @app.exception_handler(LLMUnavailable)
+    async def _llm_unavailable(_: Request, exc: LLMUnavailable) -> JSONResponse:
+        return _detail(503, str(exc))
+
+    @app.exception_handler(LLMFailed)
+    async def _llm_failed(_: Request, exc: LLMFailed) -> JSONResponse:
+        return _detail(502, str(exc))
+
+    @app.exception_handler(LLMTimeout)
+    async def _llm_timeout(_: Request, exc: LLMTimeout) -> JSONResponse:
+        return _detail(504, str(exc))
+
+    @app.exception_handler(ChatBusy)
+    async def _chat_busy(_: Request, exc: ChatBusy) -> JSONResponse:
+        return _detail(409, str(exc))
 
     # Starlette sends this 500 from its outermost middleware, outside
     # SecurityHeadersMiddleware, so the response carries the security headers itself.
