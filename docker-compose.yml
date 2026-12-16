@@ -1,0 +1,38 @@
+# docker-compose.yml
+# Optional wrapper around the same image, container, volume and port as the start
+# scripts (PLAN.md section 11). Run one or the other: both use the container name
+# "finally", so starting the second fails with a name conflict instead of opening a
+# second copy of the app.
+#
+#   docker compose up -d            # start (add --build to rebuild the image)
+#   docker compose down             # stop; the finally-data volume is kept
+#
+# The app has no login, so the port is published on 127.0.0.1 only.
+name: finally
+
+services:
+  app:
+    build:
+      context: .
+      args:
+        GIT_SHA: ${GIT_SHA:-unknown}
+    image: ${FINALLY_IMAGE:-finally}
+    container_name: ${FINALLY_CONTAINER:-finally}
+    ports:
+      - "127.0.0.1:${FINALLY_PORT:-8000}:8000"  # loopback only (PLAN.md section 11)
+    env_file:
+      # Optional, so a fresh clone starts before .env exists (chat stays off until then).
+      # Values are passed literally: no quotes, no inline comments.
+      - path: .env
+        required: false
+    volumes:
+      - finally-data:/app/db
+    # uvicorn's graceful shutdown has a 5 s backstop; 10 s matches the scripts.
+    stop_grace_period: 10s
+    # No restart policy, like the scripts: a stopped app stays stopped.
+
+volumes:
+  finally-data:
+    # Without an explicit name Compose would create finally_finally-data, a second,
+    # empty volume and therefore a second database (PLAN.md section 11).
+    name: ${FINALLY_VOLUME:-finally-data}
