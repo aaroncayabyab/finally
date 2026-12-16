@@ -13,6 +13,7 @@ import { Input } from "@/components/Input";
 import { addTicker } from "@/lib/account/actions";
 import { ApiError, NETWORK_ERROR } from "@/lib/api/client";
 import { cn } from "@/lib/cn";
+import { highlightTickers } from "@/lib/ui/highlightStore";
 import { normalizeTicker, TICKER_MAX_LENGTH, tickerError } from "@/lib/validation";
 
 /** The one message line under the input: an error (down ink, alert) or a notice (muted). */
@@ -24,11 +25,9 @@ export type AddTickerFormProps = {
   /** The panel owns the line so a remove failure renders in the same place. */
   message: WatchlistMessage | null;
   onMessage: (message: WatchlistMessage | null) => void;
-  /** Glow the row for this ticker (a duplicate, or the row just added). */
-  onHighlight: (ticker: string) => void;
 };
 
-export function AddTickerForm({ tickers, message, onMessage, onHighlight }: AddTickerFormProps) {
+export function AddTickerForm({ tickers, message, onMessage }: AddTickerFormProps) {
   const [value, setValue] = useState("");
   const [adding, setAdding] = useState(false);
   // A ref guards the in-flight state synchronously, so a double click sends one request even
@@ -59,7 +58,7 @@ export function AddTickerForm({ tickers, message, onMessage, onHighlight }: AddT
     const ticker = normalizeTicker(value);
     if (tickers?.includes(ticker)) {
       onMessage({ kind: "notice", text: `${ticker} is already on your watchlist.` });
-      onHighlight(ticker);
+      highlightTickers([ticker], "user"); // glow the existing row
       // The ticker passed TICKER_PATTERN (letters and a dot), so it is safe inside the quotes.
       document
         .querySelector(`[data-testid="watchlist-row-${ticker}"]`)
@@ -72,7 +71,7 @@ export function AddTickerForm({ tickers, message, onMessage, onHighlight }: AddT
     try {
       const { result } = await addTicker(ticker);
       setValue("");
-      onHighlight(result.ticker);
+      highlightTickers([result.ticker], "user"); // glow the row just added
     } catch (err) {
       onMessage({ kind: "error", text: err instanceof ApiError ? err.detail : NETWORK_ERROR });
     } finally {

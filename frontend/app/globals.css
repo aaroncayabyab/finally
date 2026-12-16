@@ -98,6 +98,41 @@
   }
 }
 
+/* Phase 3 "AI did this" glow on position-row cells: box-shadow on a <tr> does not paint
+   reliably, so the cells take an accent tint instead (03-UI-SPEC, RESEARCH Pitfall 12). */
+@keyframes highlight-accent-fill {
+  from {
+    background-color: rgb(236 173 10 / 0.16);
+  }
+  to {
+    background-color: transparent;
+  }
+}
+
+/* Phase 3 glow on heatmap tiles: box-shadow has no effect on SVG, so an overlay rect fades its
+   accent stroke and fill instead. */
+@keyframes highlight-accent-svg {
+  from {
+    stroke-opacity: 1;
+    fill-opacity: 0.2;
+  }
+  to {
+    stroke-opacity: 0;
+    fill-opacity: 0;
+  }
+}
+
+@keyframes drawer-enter {
+  from {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
 @keyframes dialog-enter {
   from {
     opacity: 0;
@@ -142,6 +177,21 @@
   }
 }
 
+@keyframes highlight-fill-static {
+  from,
+  to {
+    background-color: rgb(236 173 10 / 0.16);
+  }
+}
+
+@keyframes highlight-svg-static {
+  from,
+  to {
+    stroke-opacity: 1;
+    fill-opacity: 0.2;
+  }
+}
+
 @keyframes fade-in {
   from {
     opacity: 0;
@@ -164,9 +214,28 @@
   animation: flash-down var(--motion-flash) ease-out;
 }
 
-/* Accent glow on a newly added or duplicate watchlist row (and Phase 3's "AI did this"). */
+/* Accent glow on a watchlist row: a manual add or duplicate, and Phase 3's "AI did this". */
 @utility highlight-accent {
   animation: highlight-accent var(--motion-highlight) ease-out;
+}
+
+/* "AI did this" glow on each <td> of a position row. */
+@utility highlight-accent-fill {
+  animation: highlight-accent-fill var(--motion-highlight) ease-out;
+}
+
+/* "AI did this" glow on a heatmap tile's overlay rect. The base opacities are 0, so the rect is
+   invisible once its animation ends, even before the store clears the entry. */
+@utility highlight-accent-svg {
+  stroke-opacity: 0;
+  fill-opacity: 0;
+  pointer-events: none;
+  animation: highlight-accent-svg var(--motion-highlight) ease-out;
+}
+
+/* Chat drawer open, below 1280px. */
+@utility drawer-enter {
+  animation: drawer-enter var(--motion-base) ease-out;
 }
 
 @utility dialog-enter {
@@ -212,9 +281,10 @@ dialog::backdrop {
 }
 
 /* UI-09: reduced motion. Transitions and the dialog scale drop to 0 ms, pulse and shimmer are
-   static, the add highlight shows statically for 1500 ms, and the price flash keeps its color at
-   full strength for 500 ms with no fade, because it carries information. Unlayered, so these
-   rules win over the utilities layer. */
+   static, the three highlights (row, cell tint, tile overlay) show statically for 1500 ms, the
+   drawer opens without sliding, and the price flash keeps its color at full strength for 500 ms
+   with no fade, because it carries information. Unlayered, so these rules win over the
+   utilities layer. */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -235,7 +305,16 @@ dialog::backdrop {
     animation: highlight-static var(--motion-highlight) steps(1, end);
   }
 
+  .highlight-accent-fill {
+    animation: highlight-fill-static var(--motion-highlight) steps(1, end);
+  }
+
+  .highlight-accent-svg {
+    animation: highlight-svg-static var(--motion-highlight) steps(1, end);
+  }
+
   .dialog-enter,
+  .drawer-enter,
   .toast-enter,
   dialog::backdrop {
     animation: none;
