@@ -5,11 +5,11 @@ titles: json
 findings:
   - id: WR-07
     severity: warning
-    disposition: open
+    disposition: skipped
     title: "With the history not loaded, a server clock more than 60 s behind the browser brings CR-01 back (stored turn offered for Retry)"
   - id: WR-08
     severity: warning
-    disposition: open
+    disposition: skipped
     title: "A failed reconcile re-read still offers Retry when the history is not loaded, the state in which the re-read is most likely to fail"
   - id: IN-08
     severity: info
@@ -79,7 +79,7 @@ findings:
     severity: info
     disposition: open
     title: "Impossible-state guard — `typeof window === \"undefined\"` in `isChatVisible`"
-open: 19
+open: 17
 total: 19
 recorded: 2026-12-16T03:15:41.251Z
 ---
@@ -88,8 +88,8 @@ recorded: 2026-12-16T03:15:41.251Z
 
 | Finding | Severity | Disposition | Source |
 |---------|----------|-------------|--------|
-| WR-07 | warning | open | - |
-| WR-08 | warning | open | - |
+| WR-07 | warning | skipped | accepted residual risk (T-03-35); human decision in 03-UAT.md test 11, 2026-12-16 |
+| WR-08 | warning | skipped | accepted residual risk (T-03-37); human decision in 03-UAT.md test 11, 2026-12-16 |
 | IN-08 | info | open | - |
 | IN-09 | info | open | - |
 | CR-01 | critical | open | - (not in the current review) |
