@@ -88,8 +88,8 @@
 
 ### AI Chat Panel
 
-- [ ] **CHATUI-01**: The chat is a docked, collapsible sidebar with a message input and a scrolling conversation; history loads from `GET /api/chat` on page load and survives a refresh
-- [ ] **CHATUI-02**: A loading indicator shows while waiting for the response, and Send is disabled while a request is pending
+- [x] **CHATUI-01**: The chat is a docked, collapsible sidebar with a message input and a scrolling conversation; history loads from `GET /api/chat` on page load and survives a refresh
+- [x] **CHATUI-02**: A loading indicator shows while waiting for the response, and Send is disabled while a request is pending
 - [x] **CHATUI-03**: Executed trades and watchlist changes appear inline as receipts (ticker, side, quantity, fill price, status), and failures appear inline with their reason
 - [ ] **CHATUI-04**: When the chat call fails, the user's message is marked as failed with a Retry option; a 503 (no API key) shows a persistent, clear notice explaining that chat needs `OPENAI_API_KEY`
 - [ ] **CHATUI-05**: After a chat action executes, the affected position row, heatmap tile or watchlist row glows briefly (~1.5 s) in the accent color ("AI did this")
@@ -207,8 +207,8 @@ Which phases cover which requirements. Updated during roadmap creation.
 | CHAT-07 | Phase 3 | Complete |
 | CHAT-08 | Phase 3 | Complete |
 | CHAT-09 | Phase 3 | Complete |
-| CHATUI-01 | Phase 3 | Pending |
-| CHATUI-02 | Phase 3 | Pending |
+| CHATUI-01 | Phase 3 | Complete |
+| CHATUI-02 | Phase 3 | Complete |
 | CHATUI-03 | Phase 3 | Complete |
 | CHATUI-04 | Phase 3 | Pending |
 | CHATUI-05 | Phase 3 | Pending |
