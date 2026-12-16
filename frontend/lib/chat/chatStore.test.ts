@@ -4,9 +4,17 @@
 // Pitfalls 11 and 13).
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { _resetAccountForTests } from "@/lib/account/accountStore";
+import { _resetAccountForTests, accountStore } from "@/lib/account/accountStore";
 import { NETWORK_ERROR } from "@/lib/api/client";
 import type { ChatActions, ChatMessage } from "@/lib/api/types";
+import {
+  _resetChatLayoutForTests,
+  openChatDrawer,
+  setChatCollapsed,
+} from "@/lib/chat/chatLayoutStore";
+import { _resetHighlightsForTests, highlightStore } from "@/lib/ui/highlightStore";
+import { _resetToastsForTests, toastStore } from "@/lib/ui/toastStore";
+import { desktop, narrow, stubMatchMedia } from "@/testing/media";
 import { type MockRoute, mockApi } from "@/testing/mockApi";
 
 import {
@@ -124,6 +132,9 @@ describe("chat store", () => {
   beforeEach(() => {
     _resetChatForTests();
     _resetAccountForTests();
+    _resetHighlightsForTests();
+    _resetToastsForTests();
+    _resetChatLayoutForTests();
   });
 
   afterEach(() => {
@@ -544,6 +555,224 @@ describe("chat store", () => {
       clearChat();
       expect(state().unavailable).toBe("unavailable");
       expect(state().items).toEqual([]);
+    });
+  });
+
+  describe("after a reply: the glow (CHATUI-05)", () => {
+    const MIXED: ChatActions = {
+      watchlist_changes: [{ ticker: "PYPL", action: "add", status: "executed", error: null }],
+      trades: [
+        { ticker: "AAPL", side: "buy", quantity: 1, price: 190, status: "executed", error: null },
+        { ticker: "PYPL", side: "buy", quantity: 2, price: 60, status: "executed", error: null },
+        {
+          ticker: "MSFT",
+          side: "sell",
+          quantity: 1,
+          price: null,
+          status: "failed",
+          error: "Insufficient shares",
+        },
+      ],
+    };
+
+    /** Every highlight store update, with whether the portfolio refetch had landed by then. */
+    function recordGlows() {
+      const glows: { tickers: string[]; sources: string[]; portfolioReady: boolean }[] = [];
+      const stop = highlightStore.subscribe((s) => {
+        const entries = Object.entries(s.entries);
+        if (entries.length === 0) return;
+        glows.push({
+          tickers: entries.map(([ticker]) => ticker),
+          sources: entries.map(([, entry]) => entry.source),
+          portfolioReady: accountStore.getState().portfolio.status === "ready",
+        });
+      });
+      return { glows, stop };
+    }
+
+    it("glows the de-duplicated executed tickers once, as ai, after the refetch", async () => {
+      const { glows, stop } = recordGlows();
+      const { posts } = heldChat(ACCOUNT_ROUTES);
+      const done = sendChat("add PYPL, buy AAPL and PYPL, sell MSFT");
+      posts[0].reply(200, assistant("Submitting.", MIXED));
+      await done;
+      stop();
+      expect(glows.length).toBe(1);
+      expect(glows[0].tickers.sort()).toEqual(["AAPL", "PYPL"]);
+      expect(glows[0].sources).toEqual(["ai", "ai"]);
+      expect(glows[0].portfolioReady).toBe(true);
+    });
+
+    it("glows nothing when every action failed or there were none", async () => {
+      const { posts } = heldChat(ACCOUNT_ROUTES);
+      const first = sendChat("sell 1 AAPL");
+      posts[0].reply(200, assistant("Selling 1 share of AAPL.", FAILED_ONLY));
+      await first;
+      const second = sendChat("hello");
+      posts[1].reply(200, assistant("This is a mock response."));
+      await second;
+      expect(highlightStore.getState().entries).toEqual({});
+    });
+
+    it("glows nothing for a failed request", async () => {
+      const { posts } = heldChat(ACCOUNT_ROUTES);
+      const done = sendChat("buy 1 AAPL");
+      posts[0].reply(502, { detail: "The AI assistant couldn't respond." });
+      await done;
+      expect(highlightStore.getState().entries).toEqual({});
+    });
+
+    it("glows a reconciled turn the server stored with an executed action", async () => {
+      const routesTable: Record<string, MockRoute> = {
+        ...ACCOUNT_ROUTES,
+        "GET /api/chat": { status: 200, body: { messages: [] } },
+      };
+      const { api, posts } = heldChat(routesTable);
+      await loadChatHistory();
+      api.calls.length = 0;
+      const done = sendChat("buy 1 AAPL");
+      routesTable["GET /api/chat"] = {
+        status: 200,
+        body: { messages: [user("buy 1 AAPL"), assistant("Buying.", EXECUTED)] },
+      };
+      posts[0].drop();
+      await done;
+      expect(Object.keys(highlightStore.getState().entries).join(",")).toBe("AAPL");
+      expect(highlightStore.getState().entries.AAPL.source).toBe("ai");
+      // The reconcile's own refetch is the only one.
+      expect(api.calls.filter((c) => c.path === "/api/portfolio")).toHaveLength(1);
+    });
+
+    it("skips the glow when a reset lands during the post-reply refetch", async () => {
+      const { posts } = heldChat({
+        ...ACCOUNT_ROUTES,
+        "GET /api/portfolio": () => {
+          clearChat();
+          return { status: 200, body: PORTFOLIO };
+        },
+      });
+      const done = sendChat("buy 1 AAPL");
+      posts[0].reply(200, assistant("Buying 1 share of AAPL.", EXECUTED));
+      await done;
+      expect(Object.keys(highlightStore.getState().entries).length).toBe(0);
+    });
+  });
+
+  describe("after a reply: the hidden-panel toast (CHATUI-04)", () => {
+    const TWO_EXECUTED: ChatActions = {
+      watchlist_changes: [{ ticker: "PYPL", action: "add", status: "executed", error: null }],
+      trades: [
+        { ticker: "AAPL", side: "buy", quantity: 1, price: 190, status: "executed", error: null },
+      ],
+    };
+    const ONE_OF_EACH: ChatActions = {
+      watchlist_changes: [],
+      trades: [
+        { ticker: "AAPL", side: "buy", quantity: 1, price: 190, status: "executed", error: null },
+        {
+          ticker: "MSFT",
+          side: "sell",
+          quantity: 1,
+          price: null,
+          status: "failed",
+          error: "Insufficient shares",
+        },
+      ],
+    };
+
+    const toasts = () =>
+      toastStore.getState().toasts.map(({ kind, text, detail }) => ({ kind, text, detail }));
+
+    /** Desktop with the panel collapsed to the rail. */
+    function hideOnDesktop() {
+      stubMatchMedia(desktop);
+      setChatCollapsed(true);
+    }
+
+    async function reply(actions: ChatActions) {
+      const { posts } = heldChat(ACCOUNT_ROUTES);
+      const done = sendChat("do it");
+      posts[0].reply(200, assistant("Submitting.", actions));
+      await done;
+    }
+
+    it("toasts 'FinAlly replied' with '2 executed' when the rail is collapsed", async () => {
+      hideOnDesktop();
+      await reply(TWO_EXECUTED);
+      expect(toasts().length).toBe(1);
+      expect(toasts()).toEqual([
+        { kind: "success", text: "FinAlly replied", detail: "2 executed" },
+      ]);
+    });
+
+    it("toasts an error with '1 executed · 1 failed' when the drawer is closed", async () => {
+      stubMatchMedia(narrow);
+      await reply(ONE_OF_EACH);
+      expect(toasts()).toEqual([
+        { kind: "error", text: "FinAlly replied", detail: "1 executed · 1 failed" },
+      ]);
+    });
+
+    it("toasts success with no detail for a reply without actions", async () => {
+      hideOnDesktop();
+      await reply(NO_ACTIONS);
+      expect(toasts()).toEqual([{ kind: "success", text: "FinAlly replied", detail: undefined }]);
+    });
+
+    it("toasts 'FinAlly couldn't reply' with the error copy for a failed request", async () => {
+      hideOnDesktop();
+      const { posts } = heldChat(ACCOUNT_ROUTES);
+      const done = sendChat("hello");
+      posts[0].reply(502, { detail: "The AI assistant couldn't respond. Nothing was executed." });
+      await done;
+      expect(toasts()).toEqual([
+        {
+          kind: "error",
+          text: "FinAlly couldn't reply",
+          detail: "The AI assistant couldn't respond. Nothing was executed.",
+        },
+      ]);
+    });
+
+    it("toasts the network copy when an unstored turn fails while hidden", async () => {
+      stubMatchMedia(narrow);
+      const { posts } = heldChat({
+        ...ACCOUNT_ROUTES,
+        "GET /api/chat": { status: 200, body: { messages: [] } },
+      });
+      const done = sendChat("hello");
+      posts[0].drop();
+      await done;
+      expect(toasts()).toEqual([
+        { kind: "error", text: "FinAlly couldn't reply", detail: NETWORK_ERROR },
+      ]);
+    });
+
+    it("toasts nothing while the docked panel is expanded", async () => {
+      stubMatchMedia(desktop);
+      await reply(TWO_EXECUTED);
+      const { posts } = heldChat(ACCOUNT_ROUTES);
+      const failed = sendChat("hello");
+      posts[0].reply(502, { detail: "The AI assistant couldn't respond." });
+      await failed;
+      expect(toasts().length).toBe(0);
+    });
+
+    it("toasts nothing while the drawer is open", async () => {
+      stubMatchMedia(narrow);
+      openChatDrawer();
+      await reply(ONE_OF_EACH);
+      expect(toasts().length).toBe(0);
+    });
+
+    it("toasts nothing for a reply dropped by a reset", async () => {
+      hideOnDesktop();
+      const { posts } = heldChat(ACCOUNT_ROUTES);
+      const done = sendChat("buy 1 AAPL");
+      clearChat();
+      posts[0].reply(200, assistant("Buying.", EXECUTED));
+      await done;
+      expect(toasts().length).toBe(0);
     });
   });
 

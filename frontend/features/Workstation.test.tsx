@@ -7,10 +7,13 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import { Workstation } from "@/features/Workstation";
 import { _resetAccountForTests } from "@/lib/account/accountStore";
+import { _resetChatLayoutForTests } from "@/lib/chat/chatLayoutStore";
 import { _resetChatForTests } from "@/lib/chat/chatStore";
 import { marketStore } from "@/lib/market/marketStore";
 import { _resetPriceStreamForTests } from "@/lib/market/priceStream";
+import { _resetHighlightsForTests } from "@/lib/ui/highlightStore";
 import { _resetSelectionForTests, selectionStore } from "@/lib/ui/selectionStore";
+import { _resetToastsForTests } from "@/lib/ui/toastStore";
 import { FakeEventSource } from "@/testing/fakeEventSource";
 import { desktop, stubMatchMedia } from "@/testing/media";
 import { mockApi } from "@/testing/mockApi";
@@ -53,6 +56,9 @@ describe("Workstation", () => {
     _resetAccountForTests();
     _resetChatForTests();
     _resetSelectionForTests();
+    _resetHighlightsForTests();
+    _resetToastsForTests();
+    _resetChatLayoutForTests();
     localStorage.clear();
   });
 
@@ -235,5 +241,67 @@ describe("Workstation", () => {
     expect(within(slot).queryByTestId("chat-collapse") !== null).toBe(true);
     expect(slot).toHaveAttribute("data-slot", "chat");
     expect(within(slot).getByTestId("chat-panel")).toBeInTheDocument();
+  });
+
+  it("glows the AAPL position row after 'buy 1 AAPL' in the docked chat", async () => {
+    stubMatchMedia(desktop);
+    const aapl = {
+      ticker: "AAPL",
+      quantity: 1,
+      avg_cost: 190,
+      current_price: 190,
+      market_value: 190,
+      unrealized_pnl: 0,
+      unrealized_pnl_percent: 0,
+    };
+    let positions: (typeof aapl)[] = [];
+    mockApi({
+      "GET /api/watchlist": {
+        status: 200,
+        body: {
+          tickers: [{ ticker: "AAPL", price: 190, previous_price: 190, reference_price: 190 }],
+        },
+      },
+      "GET /api/portfolio": () => ({
+        status: 200,
+        body: { cash_balance: 10000, total_value: 10000, unrealized_pnl: 0, positions },
+      }),
+      "GET /api/portfolio/history": { status: 200, body: { snapshots: [] } },
+      "GET /api/chat": { status: 200, body: { messages: [] } },
+      "POST /api/chat": () => {
+        positions = [aapl]; // the server executed the trade before replying
+        return {
+          status: 200,
+          body: {
+            role: "assistant",
+            content: "Buying 1 share of AAPL.",
+            actions: {
+              watchlist_changes: [],
+              trades: [
+                {
+                  ticker: "AAPL",
+                  side: "buy",
+                  quantity: 1,
+                  price: 190,
+                  status: "executed",
+                  error: null,
+                },
+              ],
+            },
+            created_at: "2026-12-15T15:30:00Z",
+          },
+        };
+      },
+    });
+    const user = userEvent.setup();
+    render(<Workstation />);
+    await screen.findByTestId("watchlist-row-AAPL");
+    await waitFor(() => expect(screen.getByTestId("chat-input")).toBeEnabled());
+
+    await user.type(screen.getByTestId("chat-input"), "buy 1 AAPL");
+    await user.click(screen.getByTestId("chat-send"));
+
+    const row = await screen.findByTestId("position-row-AAPL");
+    await waitFor(() => expect(row.getAttribute("data-highlight")).toBe("ai"));
   });
 });
