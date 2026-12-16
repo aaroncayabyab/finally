@@ -113,7 +113,22 @@ Plans:
   3. With `LLM_MOCK=true` and no API key, PLAN.md's keyword table drives deterministic replies through the same execution path (e.g. "sell" with nothing held shows an inline failure). With a real key, `gpt-6-luna` replies through strict structured output that draws on the live portfolio context and the last 20 messages
   4. When the LLM call fails, times out or returns malformed output, nothing is executed or stored. The API returns 502 or 504, and the user's message is marked failed with a Retry option. Without `OPENAI_API_KEY` (and not in mock mode), chat returns 503, the panel shows a persistent notice, and the rest of the app keeps working
   5. One reply never executes more than 10 trades or 10 watchlist changes; the extras are reported as failed. A second chat request sent while one is in progress waits or is rejected cleanly and never double-executes
-**Plans**: TBD
+**Plans:** 6 plans
+
+Plans:
+**Wave 1**
+- [ ] 03-01-PLAN.md — Tracer: mock "buy 1 AAPL" from the chat panel through POST /api/chat, ChatService, MockLLMClient and Portfolio.apply_chat_turn to stored rows and a receipt; GET /api/chat; 503 path, mock table, validation and import-cycle guard
+- [ ] 03-03-PLAN.md — "AI did this" glow: shared highlight store and useGlow hook, cell-tint and SVG-overlay utilities with reduced-motion variants, watchlist manual glow moved onto the store
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 03-02-PLAN.md — Backend contract: prompt with portfolio context and last 20 messages, caps of 10, ordered independent execution and the D-3 invariant, nothing stored on failure, 409 single flight, strict schema from LLMReply
+- [ ] 03-04-PLAN.md — Chat UI: full chat store (retry, reset generation, 45 s timeout reconcile, 503 latch), receipts, messages, composer and every UI-SPEC state
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 03-05-PLAN.md — Layout and integration: docked panel with persisted rail at xl, drawer and header toggle below, header wrap fix, glow and hidden-panel toast after replies, live-region conformance, dev proxyTimeout
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 03-06-PLAN.md — Real model last: litellm==1.113.4 locked without install, blocking human supply-chain review, LiteLLMClient with verified call shape and 502/504 mapping, opt-in smoke run, phase gate
 **UI hint**: yes
 **Notes**:
   - Build the mock LLM client and the execution path first and the real model last, with a real-model smoke call.
