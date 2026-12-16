@@ -12,7 +12,7 @@ from pydantic import ValidationError
 
 from app.api.schemas import TradeRequest, flatten_validation_errors
 from app.errors import ChatBusy
-from app.llm import LLMClient, LLMReply
+from app.llm import LLMClient, LLMReply, build_messages
 from app.market import InvalidTickerError, normalize_ticker
 from app.services.portfolio import Portfolio, TradeCommand, WatchCommand
 
@@ -95,7 +95,15 @@ class ChatService:
         self._busy = True
         try:
             self._client.ensure_available()
-            reply = await self._client.complete([{"role": "user", "content": text}])
+            # PLAN.md §9 steps 1-3: portfolio context and the last 20 messages. The prompt
+            # holds the user's text and portfolio, so it is never logged.
+            view = await self._portfolio.get_portfolio()
+            watch = await self._portfolio.get_watchlist()
+            history = await self._portfolio.recent_chat(limit=20)
+            messages = build_messages(
+                {"portfolio": view.to_dict(), "watchlist": watch}, history, text
+            )
+            reply = await self._client.complete(messages)
             watch, trades = plan_actions(reply)
             return await self._portfolio.apply_chat_turn(text, reply.message, watch, trades)
         finally:
