@@ -26,6 +26,10 @@ const nextConfig: NextConfig = isDev
       turbopack,
       // gzip buffers the proxied SSE stream, so prices would arrive in bursts or not at all.
       compress: false,
+      // The dev proxy cuts a request at 30 s by default, before the backend's own 30 s LLM
+      // timeout can answer with its 504, so a slow chat reply showed the network error instead
+      // (03-RESEARCH Pitfall 10). 60 s lets the 504 through; the client gives up at 45 s.
+      experimental: { proxyTimeout: 60_000 },
       async rewrites() {
         return [{ source: "/api/:path*", destination: `${apiOrigin}/api/:path*` }];
       },

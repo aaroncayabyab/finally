@@ -42,7 +42,7 @@ browser still sees a single origin and no CORS setup is needed. The proxy target
 `http://127.0.0.1:8000`; set `FINALLY_API_ORIGIN` before `npm run dev` to point it elsewhere.
 That variable is read only by the dev proxy and is never compiled into the bundle.
 
-Two settings make this loop work. Both apply to development only.
+Three settings make this loop work. All apply to development only.
 
 ### Why `compress: false`
 
@@ -51,6 +51,16 @@ which browsers always do. Gzip buffers the endless `text/event-stream`, so price
 in large bursts or not at all while the connection dot still shows live. The dev branch of
 `next.config.ts` sets `compress: false` so events arrive about every 500 ms. If prices stall in
 dev, check DevTools: `/api/stream/prices` must not carry `Content-Encoding: gzip`.
+
+### Why `proxyTimeout`
+
+The dev proxy gives up on a request after 30 s by default and answers with a non-JSON error.
+A chat request waits on the LLM, and the backend's own LLM timeout is also 30 s, so a slow reply
+was cut by the proxy just before the backend could answer with its 504 ("The AI assistant took
+too long to respond…"). The UI then showed the generic network error instead. The dev branch of
+`next.config.ts` sets `experimental.proxyTimeout` to 60 s, so the backend's 504 reaches the UI;
+the chat client still gives up on its own at 45 s. Production is unaffected: the static export
+is served by FastAPI on the same origin, with no proxy in between.
 
 ### Why `FINALLY_ALLOWED_ORIGINS`
 
