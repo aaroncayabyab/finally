@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { Workstation } from "@/features/Workstation";
 import { _resetAccountForTests } from "@/lib/account/accountStore";
+import { _resetChatForTests } from "@/lib/chat/chatStore";
 import { marketStore } from "@/lib/market/marketStore";
 import { _resetPriceStreamForTests } from "@/lib/market/priceStream";
 import { _resetSelectionForTests } from "@/lib/ui/selectionStore";
@@ -36,6 +37,7 @@ function server() {
       body: { cash_balance: 10000, total_value: 10000, unrealized_pnl: 0, positions: [] },
     },
     "GET /api/portfolio/history": { status: 200, body: { snapshots: [] } },
+    "GET /api/chat": { status: 200, body: { messages: [] } },
   });
 }
 
@@ -84,6 +86,7 @@ describe("price stream resilience", () => {
     _resetPriceStreamForTests();
     marketStore.setState(marketStore.getInitialState(), true);
     _resetAccountForTests();
+    _resetChatForTests();
     _resetSelectionForTests();
     _resetToastsForTests();
   });

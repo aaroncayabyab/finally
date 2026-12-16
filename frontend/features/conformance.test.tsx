@@ -1,8 +1,9 @@
 // frontend/features/conformance.test.tsx
 // Phase-wide conformance sweep on the whole Workstation (UI-07, 02-UI-SPEC "Loading States",
 // "Copywriting Contract", "UI Considerations"): every panel's loading, error and empty state,
-// the in-flight buttons, the live regions (only the status pill, toasts and inline errors; never
-// a streaming price, which would announce twice a second) and selection sync across panels.
+// the in-flight buttons, the live regions (only the status pill, toasts, inline errors and the
+// polite chat log; never a streaming price, which would announce twice a second) and selection
+// sync across panels.
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -10,6 +11,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Workstation } from "@/features/Workstation";
 import { _resetAccountForTests } from "@/lib/account/accountStore";
 import type { Portfolio, Position } from "@/lib/api/types";
+import { _resetChatForTests } from "@/lib/chat/chatStore";
 import { marketStore } from "@/lib/market/marketStore";
 import { _resetPriceStreamForTests } from "@/lib/market/priceStream";
 import { heatLayoutStore } from "@/lib/portfolio/heatmap";
@@ -75,6 +77,7 @@ function server(over: Record<string, MockRoute> = {}) {
         ],
       },
     },
+    "GET /api/chat": { status: 200, body: { messages: [] } },
     ...over,
   });
 }
@@ -134,6 +137,7 @@ describe("phase conformance", () => {
     marketStore.setState(marketStore.getInitialState(), true);
     heatLayoutStore.setState(heatLayoutStore.getInitialState(), true);
     _resetAccountForTests();
+    _resetChatForTests();
     _resetSelectionForTests();
     _resetToastsForTests();
   });
@@ -318,7 +322,13 @@ describe("phase conformance", () => {
 
     const LIVE = '[aria-live], [role="status"], [role="alert"]';
     const regions = Array.from(document.querySelectorAll<HTMLElement>(LIVE));
-    const allowed = new Set(["connection-status", "toast", "trade-message", "watchlist-add-error"]);
+    const allowed = new Set([
+      "connection-status",
+      "toast",
+      "trade-message",
+      "watchlist-add-error",
+      "chat-log",
+    ]);
     const kinds = regions.map((el) =>
       el === resetError ? "reset-error" : (el.dataset.testid ?? el.outerHTML.slice(0, 80)),
     );

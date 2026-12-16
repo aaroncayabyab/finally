@@ -59,3 +59,37 @@ export type WatchlistEntry = {
 
 /** One history point: backend/app/services/portfolio.py (GET /api/portfolio/history). */
 export type Snapshot = { total_value: number; recorded_at: string };
+
+// --- chat (PLAN.md §8 POST/GET /api/chat; backend/app/services/portfolio.py action results) ---
+
+/** Every action result is either applied or rejected with a reason. */
+export type ActionStatus = "executed" | "failed";
+
+/** One trade the assistant submitted. `price` is the fill, or null when it failed. */
+export type TradeAction = {
+  ticker: string;
+  side: Side;
+  quantity: number | null;
+  price: number | null;
+  status: ActionStatus;
+  error: string | null;
+};
+
+/** One watchlist change the assistant submitted. */
+export type WatchlistAction = {
+  ticker: string;
+  action: "add" | "remove";
+  status: ActionStatus;
+  error: string | null;
+};
+
+/** Watchlist changes run before trades (PLAN.md §9), and both lists keep that order. */
+export type ChatActions = { watchlist_changes: WatchlistAction[]; trades: TradeAction[] };
+
+/** One stored chat row. User rows have `actions: null`; assistant rows always carry an object. */
+export type ChatMessage = {
+  role: "user" | "assistant";
+  content: string;
+  actions: ChatActions | null;
+  created_at: string;
+};
