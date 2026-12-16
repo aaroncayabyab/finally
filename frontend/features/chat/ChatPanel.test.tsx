@@ -5,6 +5,7 @@
 // receipt block for an action-free reply, plain-text rendering (T-03-03) and the send guard.
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { createRef } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { Panel } from "@/components/Panel";
@@ -547,5 +548,38 @@ describe("Panel title icon and id", () => {
     expect(heading.id).not.toBe("");
     expect(container.querySelector("section")).toHaveAttribute("aria-labelledby", heading.id);
     expect(container.querySelector("[aria-hidden]")).toBeNull();
+  });
+});
+
+describe("chat panel composer", () => {
+  beforeEach(() => {
+    _resetChatForTests();
+  });
+
+  it("passes inputRef through to the composer textarea, so a parent can focus it", () => {
+    seed({ items: [] });
+    const ref = createRef<HTMLTextAreaElement>();
+    render(<ChatPanel inputRef={ref} />);
+
+    expect(ref.current).toBe(screen.getByTestId("chat-input"));
+    act(() => ref.current?.focus());
+    expect(screen.getByTestId("chat-input")).toHaveFocus();
+  });
+
+  it("disables the composer while history loads and while chat is unavailable", () => {
+    seed({ history: "loading" });
+    const { unmount } = render(<ChatPanel />);
+    fireEvent.change(screen.getByTestId("chat-input"), { target: { value: "hi" } });
+    expect((screen.getByTestId("chat-send") as HTMLButtonElement).disabled).toBe(true);
+    unmount();
+
+    seed({ history: "ready", unavailable: UNAVAILABLE_DETAIL });
+    render(<ChatPanel />);
+    expect(screen.getByTestId("chat-input")).toBeDisabled();
+    expect(screen.getByTestId("chat-input")).toHaveAttribute(
+      "placeholder",
+      "Chat needs an OpenAI API key",
+    );
+    expect(screen.getByTestId("chat-send")).toBeDisabled();
   });
 });
