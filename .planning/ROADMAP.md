@@ -161,14 +161,14 @@ Plans:
 **Wave 1**
 - [ ] 04-01-PLAN.md — Tracer: start_mac.sh builds the multi-stage image and runs it loopback-only on finally-data, stop_mac.sh keeps the data across a rebuild; .dockerignore, .gitattributes; SIGTERM flag ends SSE streams so docker stop is fast and clean
 
-**Wave 2**
+**Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 04-02-PLAN.md — Windows start/stop scripts, docker-compose.yml on the same named volume and loopback port, .env.example literal-values note, README run and test instructions, PLAN.md §12 unit coverage audit (TEST-01, TEST-02)
 - [ ] 04-03-PLAN.md — Playwright harness in test/ owning throwaway finally-e2e containers (mock LLM and no key), blocking human review of the npm lock before install, fresh-start scenario
 
-**Wave 3**
+**Wave 3** *(blocked on Wave 2 completion)*
 - [ ] 04-04-PLAN.md — E2E scenarios: watchlist add/remove, buy, sell, heatmap and P&L chart, mocked chat with inline trade, failure and history after reload, reset, SSE reconnection (held route and real restart), no-key container
 
-**Wave 4**
+**Wave 4** *(blocked on Wave 3 completion)*
 - [ ] 04-05-PLAN.md — Opt-in packaging suite (image audit, persistence across rebuild, real scripts, compose parity) and the final gate across every suite (TEST-04), with end-of-phase human checks
 **Notes**:
   - Unit tests are written in each earlier phase alongside the code. TEST-01 and TEST-02 here are the completeness audit against PLAN.md §12 and fill any gaps.
