@@ -45,7 +45,7 @@ function phraseParts(receipt: ReceiptAction): PhrasePart[] {
   return parts;
 }
 
-/** The receipt's action phrase as plain text: "Bought 10 NVDA at $812.40", "Add PYPL to watchlist". */
+/** The action phrase as plain text: "Bought 10 NVDA at $812.40", "Add PYPL to watchlist". */
 export function receiptPhrase(receipt: ReceiptAction): string {
   return phraseParts(receipt)
     .map((part) => part.text)

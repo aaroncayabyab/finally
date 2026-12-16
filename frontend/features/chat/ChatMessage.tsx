@@ -9,17 +9,27 @@ import { AlertCircle } from "lucide-react";
 import { Button } from "@/components/Button";
 import { type ChatItem, retryChat, useChatPending } from "@/lib/chat/chatStore";
 import { cn } from "@/lib/cn";
-import { formatChatTime } from "@/lib/format";
 
 import { AvatarMark } from "./AvatarMark";
 import { ReceiptList } from "./Receipt";
 
 const TEXT = "text-sm leading-[1.5] whitespace-pre-wrap text-ink [overflow-wrap:anywhere]";
 
-function Timestamp({ iso, now, className }: { iso: string; now: number; className?: string }) {
+function Timestamp({
+  item,
+  time,
+  className,
+}: {
+  item: ChatItem;
+  time: string;
+  className?: string;
+}) {
   return (
-    <time dateTime={iso} className={cn("text-xs leading-4 text-ink-muted", className)}>
-      {formatChatTime(iso, now)}
+    <time
+      dateTime={item.message.created_at}
+      className={cn("text-xs leading-4 text-ink-muted", className)}
+    >
+      {time}
     </time>
   );
 }
@@ -51,7 +61,7 @@ function FailedLine({ item }: { item: ChatItem }) {
 }
 
 /** Assistant row: a 16 px mark column, then the text, receipts and time. */
-function AssistantMessage({ item, now }: { item: ChatItem; now: number }) {
+function AssistantMessage({ item, time }: MessageProps) {
   return (
     <div
       data-testid="chat-message"
@@ -66,14 +76,14 @@ function AssistantMessage({ item, now }: { item: ChatItem; now: number }) {
       <div className="flex min-w-0 flex-1 flex-col">
         <p className={TEXT}>{item.message.content}</p>
         <ReceiptList actions={item.message.actions} className="mt-2" />
-        <Timestamp iso={item.message.created_at} now={now} className="mt-1" />
+        <Timestamp item={item} time={time} className="mt-1" />
       </div>
     </div>
   );
 }
 
 /** User row: a right-aligned bubble, with its time when sent or its error when failed. */
-function UserMessage({ item, now }: { item: ChatItem; now: number }) {
+function UserMessage({ item, time }: MessageProps) {
   const failed = item.status === "failed";
   return (
     <div
@@ -91,16 +101,19 @@ function UserMessage({ item, now }: { item: ChatItem; now: number }) {
       >
         {item.message.content}
       </p>
-      {item.status === "sent" && <Timestamp iso={item.message.created_at} now={now} />}
+      {item.status === "sent" && <Timestamp item={item} time={time} />}
       {failed && item.error !== null && <FailedLine item={item} />}
     </div>
   );
 }
 
-export function ChatMessage({ item, now }: { item: ChatItem; now: number }) {
+/** `time` is the message's formatted timestamp (formatChatTime), shown once it is sent. */
+type MessageProps = { item: ChatItem; time: string };
+
+export function ChatMessage({ item, time }: MessageProps) {
   return item.message.role === "assistant" ? (
-    <AssistantMessage item={item} now={now} />
+    <AssistantMessage item={item} time={time} />
   ) : (
-    <UserMessage item={item} now={now} />
+    <UserMessage item={item} time={time} />
   );
 }

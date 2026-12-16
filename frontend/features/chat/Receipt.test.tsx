@@ -86,7 +86,14 @@ describe("Receipt", () => {
         <Receipt
           receipt={{
             kind: "trade",
-            action: trade({ ticker: "AAPL", side: "sell", quantity: 1, price: null, status: "failed", error }),
+            action: trade({
+              ticker: "AAPL",
+              side: "sell",
+              quantity: 1,
+              price: null,
+              status: "failed",
+              error,
+            }),
           }}
         />
       </ul>,
@@ -157,7 +164,16 @@ describe("ReceiptList", () => {
       <ReceiptList
         actions={{
           watchlist_changes: [watch()],
-          trades: [trade({ ticker: "AAPL", side: "sell", quantity: 1, price: null, status: "failed", error: "Insufficient shares" })],
+          trades: [
+            trade({
+              ticker: "AAPL",
+              side: "sell",
+              quantity: 1,
+              price: null,
+              status: "failed",
+              error: "Insufficient shares",
+            }),
+          ],
         }}
       />,
     );

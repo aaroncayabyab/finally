@@ -20,6 +20,7 @@ import {
   useChatPending,
   useChatUnavailable,
 } from "@/lib/chat/chatStore";
+import { formatChatTime } from "@/lib/format";
 
 import { AvatarMark } from "./AvatarMark";
 import { ChatMessage } from "./ChatMessage";
@@ -163,7 +164,7 @@ export function MessageList() {
         />
       )}
       {items.map((it) => (
-        <ChatMessage key={it.id} item={it} now={now} />
+        <ChatMessage key={it.id} item={it} time={formatChatTime(it.message.created_at, now)} />
       ))}
       {pending && <LoadingRow />}
     </div>
