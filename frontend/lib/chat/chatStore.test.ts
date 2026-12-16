@@ -1,0 +1,591 @@
+// frontend/lib/chat/chatStore.test.ts
+// Every send outcome the chat panel shows is decided by the store (03-UI-SPEC "Message list",
+// "Send failures other than 503", "Unavailable notice", "Reset interaction"; RESEARCH
+// Pitfalls 11 and 13).
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { _resetAccountForTests } from "@/lib/account/accountStore";
+import { NETWORK_ERROR } from "@/lib/api/client";
+import type { ChatActions, ChatMessage } from "@/lib/api/types";
+import { type MockRoute, mockApi } from "@/testing/mockApi";
+
+import {
+  _resetChatForTests,
+  CHAT_TIMEOUT_MS,
+  chatStore,
+  clearChat,
+  loadChatHistory,
+  retryChat,
+  sendChat,
+  TIMEOUT_COPY,
+} from "./chatStore";
+
+const T = "2026-12-15T14:32:00Z";
+
+const NO_ACTIONS: ChatActions = { watchlist_changes: [], trades: [] };
+
+const EXECUTED: ChatActions = {
+  watchlist_changes: [],
+  trades: [
+    { ticker: "AAPL", side: "buy", quantity: 1, price: 190, status: "executed", error: null },
+  ],
+};
+
+const FAILED_ONLY: ChatActions = {
+  watchlist_changes: [],
+  trades: [
+    {
+      ticker: "AAPL",
+      side: "sell",
+      quantity: 1,
+      price: null,
+      status: "failed",
+      error: "Insufficient shares",
+    },
+  ],
+};
+
+const user = (content: string, created_at = T): ChatMessage => ({
+  role: "user",
+  content,
+  actions: null,
+  created_at,
+});
+
+const assistant = (content: string, actions = NO_ACTIONS, created_at = T): ChatMessage => ({
+  role: "assistant",
+  content,
+  actions,
+  created_at,
+});
+
+const PORTFOLIO = { cash_balance: 10000, total_value: 10000, unrealized_pnl: 0, positions: [] };
+
+/** The three account reads behind loadAll(). */
+const ACCOUNT_ROUTES: Record<string, MockRoute> = {
+  "GET /api/portfolio": { status: 200, body: PORTFOLIO },
+  "GET /api/watchlist": { status: 200, body: { tickers: [] } },
+  "GET /api/portfolio/history": { status: 200, body: { snapshots: [] } },
+};
+
+type HeldPost = {
+  body: unknown;
+  signal: AbortSignal | undefined;
+  /** Answer the request with a status and JSON body. */
+  reply: (status: number, body: unknown) => void;
+  /** Reject the fetch, as a dropped connection does. */
+  drop: () => void;
+};
+
+/**
+ * mockApi for every route except POST /api/chat, whose requests are held until the test answers
+ * them. A held request rejects with the signal's reason when its signal aborts, as fetch does.
+ */
+function heldChat(routes: Record<string, MockRoute> = {}) {
+  const api = mockApi(routes);
+  const routed = globalThis.fetch;
+  const posts: HeldPost[] = [];
+  vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
+    const path = new URL(String(input), "http://localhost").pathname;
+    if ((init?.method ?? "GET") !== "POST" || path !== "/api/chat") return routed(input, init);
+    return new Promise<Response>((resolve, reject) => {
+      const signal = init?.signal ?? undefined;
+      signal?.addEventListener("abort", () => reject(signal.reason));
+      posts.push({
+        body: JSON.parse(String(init?.body)),
+        signal,
+        reply: (status, body) =>
+          resolve(
+            new Response(JSON.stringify(body), {
+              status,
+              headers: { "Content-Type": "application/json" },
+            }),
+          ),
+        drop: () => reject(new TypeError("Failed to fetch")),
+      });
+    });
+  });
+  return { api, posts };
+}
+
+const routes = (calls: { method: string; path: string }[]) =>
+  calls.map((c) => `${c.method} ${c.path}`);
+
+const state = () => chatStore.getState();
+
+const summary = () =>
+  state().items.map((it) => ({
+    role: it.message.role,
+    content: it.message.content,
+    status: it.status,
+  }));
+
+describe("chat store", () => {
+  beforeEach(() => {
+    _resetChatForTests();
+    _resetAccountForTests();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
+  describe("sendChat guards", () => {
+    it("sends one POST and one pending message for two sends in the same tick", async () => {
+      const { posts } = heldChat();
+      const first = sendChat("buy 1 AAPL");
+      const second = sendChat("buy 1 AAPL");
+      expect(posts).toHaveLength(1);
+      expect(summary()).toEqual([{ role: "user", content: "buy 1 AAPL", status: "pending" }]);
+      expect(state().pending).toBe(true);
+      posts[0].reply(200, assistant("Buying 1 share of AAPL."));
+      await Promise.all([first, second]);
+      expect(posts).toHaveLength(1);
+    });
+
+    it("sends nothing for whitespace-only text", async () => {
+      const { posts } = heldChat();
+      await sendChat("   ");
+      expect(posts).toHaveLength(0);
+      expect(state().items).toEqual([]);
+    });
+
+    it("sends nothing while the history is loading", async () => {
+      const { posts } = heldChat({ "GET /api/chat": { status: 200, body: { messages: [] } } });
+      const loading = loadChatHistory();
+      await sendChat("hello");
+      expect(posts).toHaveLength(0);
+      await loading;
+    });
+
+    it("sends the trimmed text", async () => {
+      const { posts } = heldChat();
+      const done = sendChat("  hello  ");
+      expect(posts[0].body).toEqual({ message: "hello" });
+      posts[0].reply(200, assistant("Hi."));
+      await done;
+    });
+  });
+
+  describe("a 200 reply", () => {
+    it("marks the echo sent with the reply's created_at and appends the reply", async () => {
+      const { posts } = heldChat();
+      const done = sendChat("hello");
+      posts[0].reply(200, assistant("This is a mock response.", NO_ACTIONS, "2026-12-15T14:40:00Z"));
+      await done;
+      expect(summary()).toEqual([
+        { role: "user", content: "hello", status: "sent" },
+        { role: "assistant", content: "This is a mock response.", status: "sent" },
+      ]);
+      expect(state().items[0].message.created_at).toBe("2026-12-15T14:40:00Z");
+      expect(state().pending).toBe(false);
+    });
+
+    it("refetches the account when an action executed", async () => {
+      const { api, posts } = heldChat(ACCOUNT_ROUTES);
+      const done = sendChat("buy 1 AAPL");
+      posts[0].reply(200, assistant("Buying 1 share of AAPL.", EXECUTED));
+      await done;
+      expect(routes(api.calls).sort()).toEqual([
+        "GET /api/portfolio",
+        "GET /api/portfolio/history",
+        "GET /api/watchlist",
+      ]);
+    });
+
+    it("refetches nothing when every action failed or there were none", async () => {
+      const { api, posts } = heldChat(ACCOUNT_ROUTES);
+      const first = sendChat("sell 1 AAPL");
+      posts[0].reply(200, assistant("Selling 1 share of AAPL.", FAILED_ONLY));
+      await first;
+      const second = sendChat("hello");
+      posts[1].reply(200, assistant("This is a mock response."));
+      await second;
+      expect(api.calls).toEqual([]);
+    });
+
+    it("captures the clock for timestamps when the reply lands", async () => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(Date.UTC(2026, 11, 15, 9, 0));
+      const { posts } = heldChat();
+      const done = sendChat("hello");
+      expect(state().now).toBe(Date.UTC(2026, 11, 15, 9, 0));
+      vi.setSystemTime(Date.UTC(2026, 11, 15, 9, 1));
+      posts[0].reply(200, assistant("Hi."));
+      await done;
+      expect(state().now).toBe(Date.UTC(2026, 11, 15, 9, 1));
+    });
+  });
+
+  describe("send failures other than 503", () => {
+    it.each([
+      [409, "Another message is still being processed. Try again in a moment."],
+      [502, "The AI assistant couldn't respond. Nothing was executed. Try again."],
+      [504, "The AI assistant took too long to respond. Nothing was executed. Try again."],
+      [422, "Message must be at most 2000 characters"],
+    ])("a %i fails the message, retryable, with the detail verbatim", async (status, detail) => {
+      const { api, posts } = heldChat(ACCOUNT_ROUTES);
+      const done = sendChat("hello");
+      posts[0].reply(status, { detail });
+      await done;
+      const [echo] = state().items;
+      expect(state().items).toHaveLength(1);
+      expect(echo.status).toBe("failed");
+      expect(echo.error).toBe(detail);
+      expect(echo.retryable).toBe(true);
+      expect(state().pending).toBe(false);
+      expect(state().unavailable).toBeNull();
+      expect(api.calls).toEqual([]);
+    });
+  });
+
+  describe("a 503", () => {
+    const DETAIL =
+      "AI chat is unavailable: add OPENAI_API_KEY to .env and restart FinAlly. " +
+      "Everything else works without it.";
+
+    it("fails the message without retry and latches chat as unavailable", async () => {
+      const { api, posts } = heldChat(ACCOUNT_ROUTES);
+      const done = sendChat("hello");
+      posts[0].reply(503, { detail: DETAIL });
+      await done;
+      const [echo] = state().items;
+      expect(echo.status).toBe("failed");
+      expect(echo.error).toBe(DETAIL);
+      expect(echo.retryable).toBe(false);
+      expect(state().unavailable).toBe(DETAIL);
+      expect(state().pending).toBe(false);
+      expect(api.calls).toEqual([]);
+    });
+
+    it("blocks every later send until reload", async () => {
+      const { posts } = heldChat();
+      const done = sendChat("hello");
+      posts[0].reply(503, { detail: DETAIL });
+      await done;
+      await sendChat("hello again");
+      expect(posts).toHaveLength(1);
+      expect(state().items).toHaveLength(1);
+    });
+  });
+
+  describe("network error or client timeout", () => {
+    const HISTORY = [user("hi"), assistant("Hello.")];
+
+    async function withHistory(extra: Record<string, MockRoute> = {}) {
+      const routesTable: Record<string, MockRoute> = {
+        ...ACCOUNT_ROUTES,
+        "GET /api/chat": { status: 200, body: { messages: HISTORY } },
+        ...extra,
+      };
+      const held = heldChat(routesTable);
+      await loadChatHistory();
+      held.api.calls.length = 0;
+      return { ...held, routesTable };
+    }
+
+    it("re-reads the conversation and the account, and keeps a turn the server stored", async () => {
+      const { api, posts, routesTable } = await withHistory();
+      const done = sendChat("buy 1 AAPL");
+      routesTable["GET /api/chat"] = {
+        status: 200,
+        body: {
+          messages: [
+            ...HISTORY,
+            user("buy 1 AAPL"),
+            assistant("Buying 1 share of AAPL.", EXECUTED),
+          ],
+        },
+      };
+      posts[0].drop();
+      await done;
+      expect(summary()).toEqual([
+        { role: "user", content: "hi", status: "sent" },
+        { role: "assistant", content: "Hello.", status: "sent" },
+        { role: "user", content: "buy 1 AAPL", status: "sent" },
+        { role: "assistant", content: "Buying 1 share of AAPL.", status: "sent" },
+      ]);
+      expect(state().items.every((it) => it.error === null)).toBe(true);
+      expect(state().pending).toBe(false);
+      expect(routes(api.calls).sort()).toEqual([
+        "GET /api/chat",
+        "GET /api/portfolio",
+        "GET /api/portfolio/history",
+        "GET /api/watchlist",
+      ]);
+    });
+
+    it("fails with the network copy when the server did not store the turn", async () => {
+      const { posts } = await withHistory();
+      const done = sendChat("buy 1 AAPL");
+      posts[0].drop();
+      await done;
+      const echo = state().items.at(-1);
+      expect(echo?.message.content).toBe("buy 1 AAPL");
+      expect(echo?.status).toBe("failed");
+      expect(echo?.error).toBe(NETWORK_ERROR);
+      expect(echo?.retryable).toBe(true);
+      expect(state().pending).toBe(false);
+    });
+
+    it("does not count a different text at the expected place as the stored turn", async () => {
+      const { posts, routesTable } = await withHistory();
+      const done = sendChat("buy 1 AAPL");
+      routesTable["GET /api/chat"] = {
+        status: 200,
+        body: { messages: [...HISTORY, user("sell 1 AAPL"), assistant("Selling.")] },
+      };
+      posts[0].drop();
+      await done;
+      expect(state().items.at(-1)?.status).toBe("failed");
+    });
+
+    it("fails with the network copy when the re-read itself fails", async () => {
+      const { posts, routesTable } = await withHistory();
+      const done = sendChat("buy 1 AAPL");
+      routesTable["GET /api/chat"] = { status: 500, body: { detail: "boom" } };
+      posts[0].drop();
+      await done;
+      expect(state().items.at(-1)?.error).toBe(NETWORK_ERROR);
+    });
+
+    it("aborts the request after 45 s and fails with the timeout copy", async () => {
+      const controller = new AbortController();
+      const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValue(controller.signal);
+      const { posts } = await withHistory();
+      const done = sendChat("buy 1 AAPL");
+      expect(timeout).toHaveBeenCalledWith(CHAT_TIMEOUT_MS);
+      expect(CHAT_TIMEOUT_MS).toBe(45_000);
+      expect(posts[0].signal).toBe(controller.signal);
+      controller.abort(new DOMException("signal timed out", "TimeoutError"));
+      await done;
+      const echo = state().items.at(-1);
+      expect(echo?.status).toBe("failed");
+      expect(echo?.error).toBe(TIMEOUT_COPY);
+      expect(TIMEOUT_COPY).toBe("No reply arrived. Check the conversation above before you retry.");
+      expect(echo?.retryable).toBe(true);
+    });
+
+    it("keeps a turn the server stored even after a timeout", async () => {
+      const controller = new AbortController();
+      vi.spyOn(AbortSignal, "timeout").mockReturnValue(controller.signal);
+      const { posts, routesTable } = await withHistory();
+      const done = sendChat("buy 1 AAPL");
+      routesTable["GET /api/chat"] = {
+        status: 200,
+        body: { messages: [...HISTORY, user("buy 1 AAPL"), assistant("Buying.", EXECUTED)] },
+      };
+      expect(posts).toHaveLength(1);
+      controller.abort(new DOMException("signal timed out", "TimeoutError"));
+      await done;
+      expect(state().items.map((it) => it.status)).toEqual(["sent", "sent", "sent", "sent"]);
+    });
+
+    it("keeps Send blocked until the re-read settles", async () => {
+      const { posts, routesTable } = await withHistory();
+      const attempts: Promise<void>[] = [];
+      routesTable["GET /api/chat"] = () => {
+        attempts.push(sendChat("another")); // sent while the re-read is in flight
+        return { status: 200, body: { messages: HISTORY } };
+      };
+      const done = sendChat("buy 1 AAPL");
+      posts[0].drop();
+      await done;
+      await Promise.all(attempts);
+      expect(attempts).toHaveLength(1);
+      expect(posts).toHaveLength(1);
+    });
+  });
+
+  describe("retryChat", () => {
+    async function failedSend(text: string, posts: HeldPost[], status = 502) {
+      const done = sendChat(text);
+      posts.at(-1)?.reply(status, { detail: "The AI assistant couldn't respond." });
+      await done;
+      const failed = state().items.find((it) => it.status === "failed" && it.message.content === text);
+      if (!failed) throw new Error("expected a failed item");
+      return failed;
+    }
+
+    it("removes the failed message and sends the same text once at the bottom", async () => {
+      const { posts } = heldChat();
+      const failed = await failedSend("buy 1 AAPL", posts);
+      const ok = sendChat("hello");
+      posts[1].reply(200, assistant("Hi."));
+      await ok;
+
+      const retried = retryChat(failed.id);
+      expect(posts).toHaveLength(3);
+      expect(posts[2].body).toEqual({ message: "buy 1 AAPL" });
+      expect(summary()).toEqual([
+        { role: "user", content: "hello", status: "sent" },
+        { role: "assistant", content: "Hi.", status: "sent" },
+        { role: "user", content: "buy 1 AAPL", status: "pending" },
+      ]);
+      expect(state().items.some((it) => it.id === failed.id)).toBe(false);
+      posts[2].reply(200, assistant("Buying 1 share of AAPL."));
+      await retried;
+      expect(summary().at(-1)).toEqual({
+        role: "assistant",
+        content: "Buying 1 share of AAPL.",
+        status: "sent",
+      });
+    });
+
+    it("does nothing while another request is pending", async () => {
+      const { posts } = heldChat();
+      const failed = await failedSend("buy 1 AAPL", posts);
+      const pending = sendChat("hello");
+      const before = state().items;
+      await retryChat(failed.id);
+      expect(posts).toHaveLength(2);
+      expect(state().items).toBe(before);
+      posts[1].reply(200, assistant("Hi."));
+      await pending;
+    });
+
+    it("does nothing for a message that cannot be retried", async () => {
+      const { posts } = heldChat();
+      const failed = await failedSend("hello", posts, 503);
+      const before = state().items;
+      await retryChat(failed.id);
+      expect(posts).toHaveLength(1);
+      expect(state().items).toBe(before);
+    });
+
+    it("does nothing for a sent message or an unknown id", async () => {
+      const { posts } = heldChat();
+      const done = sendChat("hello");
+      posts[0].reply(200, assistant("Hi."));
+      await done;
+      const before = state().items;
+      await retryChat(before[0].id);
+      await retryChat(9999);
+      expect(posts).toHaveLength(1);
+      expect(state().items).toBe(before);
+    });
+
+    it("sends once for two retries in the same tick", async () => {
+      const { posts } = heldChat();
+      const failed = await failedSend("buy 1 AAPL", posts);
+      const a = retryChat(failed.id);
+      const b = retryChat(failed.id);
+      expect(posts).toHaveLength(2);
+      posts[1].reply(200, assistant("Buying."));
+      await Promise.all([a, b]);
+      expect(state().items.filter((it) => it.message.role === "user")).toHaveLength(1);
+    });
+  });
+
+  describe("clearChat", () => {
+    it("empties the conversation and bumps the generation", () => {
+      chatStore.setState({ history: "error" });
+      const { generation } = state();
+      clearChat();
+      expect(state().items).toEqual([]);
+      expect(state().pending).toBe(false);
+      expect(state().history).toBe("ready");
+      expect(state().generation).toBe(generation + 1);
+    });
+
+    it("drops a reply that lands after the clear, and refetches nothing for it", async () => {
+      const { api, posts } = heldChat(ACCOUNT_ROUTES);
+      const done = sendChat("buy 1 AAPL");
+      clearChat();
+      expect(state().items).toEqual([]);
+      expect(state().pending).toBe(false);
+      posts[0].reply(200, assistant("Buying 1 share of AAPL.", EXECUTED));
+      await done;
+      expect(state().items).toEqual([]);
+      expect(state().pending).toBe(false);
+      expect(api.calls).toEqual([]);
+    });
+
+    it("drops a failure that lands after the clear", async () => {
+      const { posts } = heldChat();
+      const done = sendChat("hello");
+      clearChat();
+      posts[0].reply(503, { detail: "unavailable" });
+      await done;
+      expect(state().items).toEqual([]);
+      expect(state().unavailable).toBeNull();
+    });
+
+    it("does not let a stale send release a newer send's pending flag", async () => {
+      const { posts } = heldChat();
+      const old = sendChat("first");
+      clearChat();
+      const fresh = sendChat("second");
+      posts[0].reply(200, assistant("Late."));
+      await old;
+      expect(state().pending).toBe(true);
+      expect(summary()).toEqual([{ role: "user", content: "second", status: "pending" }]);
+      posts[1].reply(200, assistant("On time."));
+      await fresh;
+      expect(state().pending).toBe(false);
+    });
+
+    it("drops a history load that started before the clear", async () => {
+      heldChat({ "GET /api/chat": { status: 200, body: { messages: [user("hi"), assistant("Hello.")] } } });
+      const loading = loadChatHistory();
+      clearChat();
+      await loading;
+      expect(state().items).toEqual([]);
+      expect(state().history).toBe("ready");
+    });
+
+    it("keeps the unavailable latch, since a reset adds no key", async () => {
+      const { posts } = heldChat();
+      const done = sendChat("hello");
+      posts[0].reply(503, { detail: "unavailable" });
+      await done;
+      clearChat();
+      expect(state().unavailable).toBe("unavailable");
+      expect(state().items).toEqual([]);
+    });
+  });
+
+  describe("loadChatHistory", () => {
+    it("keeps local pending and failed messages after the loaded history", async () => {
+      const { posts } = heldChat({
+        "GET /api/chat": { status: 200, body: { messages: [user("hi"), assistant("Hello.")] } },
+      });
+      const failed = sendChat("first");
+      posts[0].reply(502, { detail: "The AI assistant couldn't respond." });
+      await failed;
+      const pending = sendChat("second");
+
+      await loadChatHistory();
+      expect(summary()).toEqual([
+        { role: "user", content: "hi", status: "sent" },
+        { role: "assistant", content: "Hello.", status: "sent" },
+        { role: "user", content: "first", status: "failed" },
+        { role: "user", content: "second", status: "pending" },
+      ]);
+      expect(state().history).toBe("ready");
+      posts[1].reply(200, assistant("Hi."));
+      await pending;
+    });
+
+    it("sets the error state without throwing, and sending still works", async () => {
+      const { posts } = heldChat({ "GET /api/chat": { status: 500, body: { detail: "boom" } } });
+      await expect(loadChatHistory()).resolves.toBeUndefined();
+      expect(state().history).toBe("error");
+      const done = sendChat("hello");
+      expect(posts).toHaveLength(1);
+      posts[0].reply(200, assistant("Hi."));
+      await done;
+      expect(summary()).toHaveLength(2);
+    });
+
+    it("captures the clock when the history lands", async () => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(Date.UTC(2026, 11, 15, 10, 0));
+      heldChat({ "GET /api/chat": { status: 200, body: { messages: [] } } });
+      await loadChatHistory();
+      expect(state().now).toBe(Date.UTC(2026, 11, 15, 10, 0));
+    });
+  });
+});

@@ -7,6 +7,7 @@ import {
   DASH,
   directionGlyph,
   formatAxisTime,
+  formatChatTime,
   formatMoney,
   formatPrice,
   formatQty,
@@ -147,6 +148,32 @@ describe("time formats (TZ=UTC)", () => {
   it("uses HH:mm below a 24 h span and MMM d at exactly 24 h", () => {
     expect(formatAxisTime(t, 86_399_999)).toBe("14:32");
     expect(formatAxisTime(t, 86_400_000)).toBe("Dec 15");
+  });
+});
+
+describe("formatChatTime (TZ=UTC)", () => {
+  const now = Date.UTC(2026, 11, 15, 18, 0, 0);
+
+  it("shows HH:mm for a message from today", () => {
+    expect(formatChatTime("2026-12-15T14:32:00Z", now)).toBe("14:32");
+  });
+
+  it("shows MMM d, HH:mm for a message from an earlier day", () => {
+    expect(formatChatTime("2026-12-14T09:05:00Z", now)).toBe("Dec 14, 09:05");
+  });
+
+  it("splits days at local midnight", () => {
+    expect(formatChatTime("2026-12-15T00:00:00Z", now)).toBe("00:00");
+    expect(formatChatTime("2026-12-14T23:59:00Z", now)).toBe("Dec 14, 23:59");
+  });
+
+  it("shows the date for the same calendar day of another year", () => {
+    expect(formatChatTime("2025-12-15T14:32:00Z", now)).toBe("Dec 15, 14:32");
+  });
+
+  it("returns the em dash for an unparseable time", () => {
+    expect(formatChatTime("not a time", now)).toBe(DASH);
+    expect(formatChatTime("", now)).toBe(DASH);
   });
 });
 
