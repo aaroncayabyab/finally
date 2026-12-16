@@ -1,0 +1,43 @@
+# .dockerignore: keep the build context to what the Dockerfile copies (PLAN.md §11).
+# The context is the repo root, so everything below would otherwise reach the daemon.
+
+# VCS, agent and planning material
+.git
+.github
+.claude
+**/.claude
+.claude-plugin
+.gsd
+.planning
+.playwright-mcp
+planning
+independent-reviewer
+
+# Secrets and local data: .env holds OPENAI_API_KEY and must never enter an image layer
+.env
+.env.*
+db/
+**/*.db
+**/*.db-*
+
+# Python: the host virtualenv is a different OS and Python version
+**/.venv
+**/__pycache__
+**/.pytest_cache
+**/.ruff_cache
+**/.coverage
+backend/static
+backend/db
+backend/tests
+
+# Node: host node_modules hold native binaries for the host OS; a stale export would mask
+# the fresh build
+**/node_modules
+frontend/.next
+frontend/out
+frontend/coverage
+frontend/tsconfig.tsbuildinfo
+
+# Host-only: Playwright suite and the start/stop scripts
+test/
+scripts/

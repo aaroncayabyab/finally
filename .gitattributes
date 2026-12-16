@@ -1,0 +1,4 @@
+# .gitattributes: fixed line endings for the start/stop scripts (04-RESEARCH Pitfall 7).
+# A CRLF checkout of a shell script fails under bash with "/usr/bin/env: 'bash\r'".
+*.sh text eol=lf
+*.ps1 text eol=crlf

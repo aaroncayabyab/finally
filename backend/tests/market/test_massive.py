@@ -1,5 +1,6 @@
 # backend/tests/market/test_massive.py
 import asyncio
+import logging
 from datetime import date
 
 import httpx
@@ -160,6 +161,116 @@ async def test_bad_key_retries_slowly():
     assert await source._poll_once() == 300
     assert source.mode == "snapshot"
     await source.stop()
+
+
+# --- error classification (FIX-02) -------------------------------------------
+
+LOGGER = "app.market.massive_source"
+UNKNOWN_KEY = {"status": "ERROR", "request_id": "6d0a9768", "error": "Unknown API Key"}
+
+
+def _messages(caplog, level: int | None = None) -> list[str]:
+    return [r.getMessage() for r in caplog.records if level is None or r.levelno == level]
+
+
+async def test_401_logs_an_authentication_error_naming_the_key(caplog):
+    caplog.set_level(logging.DEBUG, logger=LOGGER)
+    source = await make_source(
+        lambda r: httpx.Response(401, json=UNKNOWN_KEY), tickers=["AAPL"], max_backoff=300
+    )
+    assert await source._poll_once() == 300
+    errors = _messages(caplog, logging.ERROR)
+    assert len(errors) == 1
+    assert "MASSIVE_API_KEY" in errors[0] and "Unknown API Key" in errors[0]
+    assert not any("rate limit" in m for m in _messages(caplog))
+    assert "test-key" not in caplog.text
+    await source.stop()
+
+
+async def test_401_with_a_non_json_body_logs_no_detail(caplog):
+    caplog.set_level(logging.DEBUG, logger=LOGGER)
+    source = await make_source(
+        lambda r: httpx.Response(401, content=b"<html>denied</html>"), tickers=["AAPL"]
+    )
+    await source._poll_once()
+    errors = _messages(caplog, logging.ERROR)
+    assert len(errors) == 1 and "no detail" in errors[0]
+    await source.stop()
+
+
+async def test_403_in_snapshot_mode_warns_about_snapshot_access(caplog):
+    caplog.set_level(logging.DEBUG, logger=LOGGER)
+    source = await make_source(
+        lambda r: httpx.Response(403, json={"status": "NOT_AUTHORIZED"}), tickers=["AAPL"]
+    )
+    await source._poll_once()
+    assert source.mode == "eod"
+    warnings = _messages(caplog, logging.WARNING)
+    assert len(warnings) == 1
+    assert "snapshot access" in warnings[0] and "NOT_AUTHORIZED" in warnings[0]
+    assert _messages(caplog, logging.ERROR) == []
+    await source.stop()
+
+
+async def test_403_in_eod_mode_logs_a_missing_end_of_day_entitlement(caplog):
+    caplog.set_level(logging.DEBUG, logger=LOGGER)
+    source = await make_source(
+        grouped_handler({"2026-12-11": 403}, []),
+        tickers=["AAPL"],
+        today=lambda: date(2026, 12, 11),
+        max_backoff=300,
+    )
+    await source._poll_once()  # snapshot 403: switch
+    caplog.clear()
+    assert await source._poll_once() == 300
+    errors = _messages(caplog, logging.ERROR)
+    assert len(errors) == 1 and "does not include end-of-day data" in errors[0]
+    await source.stop()
+
+
+async def test_429_logs_a_rate_limit_without_key_wording(caplog):
+    caplog.set_level(logging.DEBUG, logger=LOGGER)
+    source = await make_source(lambda r: httpx.Response(429), tickers=["AAPL"])
+    await source._poll_once()
+    assert any("rate limit" in m for m in _messages(caplog, logging.WARNING))
+    assert not any("MASSIVE_API_KEY" in m for m in _messages(caplog))
+    await source.stop()
+
+
+async def test_other_status_logs_a_transient_warning(caplog):
+    caplog.set_level(logging.DEBUG, logger=LOGGER)
+    source = await make_source(lambda r: httpx.Response(503), tickers=["AAPL"])
+    await source._poll_once()
+    warnings = _messages(caplog, logging.WARNING)
+    assert len(warnings) == 1 and "HTTP 503" in warnings[0]
+    assert _messages(caplog, logging.ERROR) == []
+    await source.stop()
+
+
+async def test_long_provider_error_is_truncated(caplog):
+    caplog.set_level(logging.DEBUG, logger=LOGGER)
+    source = await make_source(
+        lambda r: httpx.Response(401, json={"error": "x" * 500}), tickers=["AAPL"]
+    )
+    await source._poll_once()
+    (error,) = _messages(caplog, logging.ERROR)
+    assert "x" * 200 in error and "x" * 201 not in error
+    await source.stop()
+
+
+@pytest.mark.parametrize(
+    ("body", "expected"),
+    [
+        ({"status": "ERROR", "error": "Unknown API Key", "message": "m"}, "Unknown API Key"),
+        ({"status": "ERROR", "error": "", "message": "Plan too low"}, "Plan too low"),
+        ({"status": "NOT_AUTHORIZED"}, "NOT_AUTHORIZED"),
+        ({}, "no detail"),
+        (["not", "a", "dict"], "no detail"),
+    ],
+)
+def test_provider_error_prefers_error_then_message_then_status(body, expected):
+    response = httpx.Response(401, json=body)
+    assert massive_source._provider_error(response) == expected
 
 
 # --- end-of-day mode ----------------------------------------------------------

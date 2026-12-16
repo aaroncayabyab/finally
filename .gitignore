@@ -217,3 +217,8 @@ node_modules/
 # FinAlly runtime data (PLAN.md §4): keep the folder, ignore the database
 db/*
 !db/.gitkeep
+
+# Playwright (test/)
+/test/test-results/
+/test/playwright-report/
+/test/blob-report/
